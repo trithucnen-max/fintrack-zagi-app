@@ -297,6 +297,7 @@ function assistantErrorKind(status, code) {
 class Turn {
   constructor(nodeCfg, msg, accountId, ctx) {
     this.ctx = ctx;
+    this.zagi = ctx.zagi;
     this.deplao = ctx.zagi;
     this.nodeCfg = nodeCfg;
     this.msg = msg;

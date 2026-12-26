@@ -15,7 +15,7 @@ const { isPlainObject, safeJsonParse } = require('./util');
  * ensure.)
  */
 function getCloudflare(zagi) {
-  const cf = deplao && zagi.cloudflare;
+  const cf = zagi && zagi.cloudflare;
   if (!cf) return null;
   const d1 = cf.d1;
   const workers = cf.workers;
@@ -27,7 +27,7 @@ function getCloudflare(zagi) {
 
 /** Installed plugin directory (Zagi passes DEPLAO_PLUGIN_DIR to the plugin process). */
 function pluginDir() {
-  return process.env.DEPLAO_PLUGIN_DIR || path.resolve(__dirname, '..', '..');
+  return process.env.ZAGI_PLUGIN_DIR || process.env.DEPLAO_PLUGIN_DIR || path.resolve(__dirname, '..', '..');
 }
 
 /** Safe relative path (same rules as Zagi). */
