@@ -1,0 +1,37 @@
+{
+  "name": "fintrack-zagi-app",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Ứng dụng Zagi: FinTrack đầy đủ trong Zagi — chạy trên Cloudflare của bạn, trợ lý AI của FinTrack hoặc của Zagi, nhiều tài khoản; tuỳ chọn ghi chi tiêu từ nhóm Zalo (chữ, ghi âm, ảnh).",
+  "keywords": [
+    "deplao",
+    "deplao-plugin",
+    "fintrack",
+    "personal-finance",
+    "cloudflare-workers",
+    "zalo"
+  ],
+  "license": "MIT",
+  "author": "Zagi Community",
+  "homepage": "https://github.com/trithucnen-max/fintrack-zagi-app#readme",
+  "bugs": {
+    "url": "https://github.com/trithucnen-max/fintrack-zagi-app/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/trithucnen-max/fintrack-zagi-app.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "validate": "node scripts/validate-manifest.mjs",
+    "check": "node --test && node scripts/validate-manifest.mjs",
+    "vendor": "node scripts/vendor-fintrack.mjs",
+    "pack": "node scripts/pack.mjs",
+    "e2e": "node scripts/with-fintrack.mjs scripts/e2e-fintrack.mjs",
+    "preview": "node scripts/with-fintrack.mjs scripts/dev-preview.mjs",
+    "shots": "node scripts/readme-shots.mjs"
+  }
+}
