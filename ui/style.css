@@ -1,6 +1,6 @@
 /*
- * FinTrack for Deplao: entry page + Options page (ui/index.html). The full FinTrack UI lives in vendor/fintrack/app.
- * Colors follow Deplao's light/dark theme through the --dp-* variables (set by the SDK); fallback colors if missing.
+ * FinTrack for Zagi: entry page + Options page (ui/index.html). The full FinTrack UI lives in vendor/fintrack/app.
+ * Colors follow Zagi's light/dark theme through the --dp-* variables (set by the SDK); fallback colors if missing.
  */
 :root {
   --bg: var(--dp-bg, #ffffff);

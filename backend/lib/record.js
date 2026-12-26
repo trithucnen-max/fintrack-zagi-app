@@ -3,7 +3,7 @@
  * Workflow nodes (CONTRACTS §3.5):
  *  - fintrack.record: a text / voice / photo message (receipt, bank transfer screenshot) in a Zalo group → FinTrack's
  *    AI assistant (one conversation per group, recording into the FinTrack account currently open; FinTrack's own
- *    assistant or a Deplao one, see lib/proxy) → a draft awaiting confirmation (default; kept in FinTrack's
+ *    assistant or a Zagi one, see lib/proxy) → a draft awaiting confirmation (default; kept in FinTrack's
  *    "Chờ xác nhận" (Awaiting confirmation) inbox under "Tổng quan" (Overview)) or confident entries auto-recorded via
  *    /api/assistant/commit → a short reply in the group. The sender replies “ok” (record) / “huỷ” (dismiss, or undo
  *    what was recorded).
@@ -44,7 +44,7 @@ const AUTO_TYPES = new Set(['expense', 'income', 'transfer']);
 const recentSent = new Map(); // msg_id / cli_msg_id the plugin just sent → time
 const inFlight = new Set(); // keys of messages being processed in this process
 const errorReplyAt = new Map(); // threadId → last time an error was reported in the group
-const ownAccounts = { at: 0, names: new Map() }; // Zalo accounts on this Deplao: id → display name
+const ownAccounts = { at: 0, names: new Map() }; // Zalo accounts on this Zagi: id → display name
 
 const nodeOutput = () => ({ recorded: 0, drafts: 0, items: [], text: '', reply: '', skipped: '' });
 
@@ -83,7 +83,7 @@ function rememberSent(sent) {
   prune(recentSent, C.SENT_TTL_MS, now);
 }
 
-/** Zalo accounts on this Deplao: id → display name (cached 5 minutes; read error → the cached copy). */
+/** Zalo accounts on this Zagi: id → display name (cached 5 minutes; read error → the cached copy). */
 async function zaloAccounts(deplao) {
   if (ownAccounts.at && Date.now() - ownAccounts.at < C.OWN_ACCOUNTS_TTL_MS) return ownAccounts.names;
   try {
@@ -100,7 +100,7 @@ async function zaloAccounts(deplao) {
 /**
  * The app's own replies are not processed (avoids loops): the id of a message we just sent (also when another of your
  * Zalo accounts in the group receives it), or a message starting with ✅ ❓ ⚠ 🎙 📝 ↩ (REPLY_MARKERS) from a Zalo
- * account on this Deplao. Other members typing those signs are processed as usual.
+ * account on this Zagi. Other members typing those signs are processed as usual.
  */
 async function isOwnReply(deplao, msg) {
   if ((msg.msgId && recentSent.has(msg.msgId)) || (msg.cliMsgId && recentSent.has(msg.cliMsgId))) return true;
@@ -117,7 +117,7 @@ function isPlainText(msg) {
 
 /**
  * FinTrack account (workspace) that receives the message → { workspaceId }: the account currently open in FinTrack on
- * this Deplao (there is no group selection step: the workflow decides which messages reach the node). No account open
+ * this Zagi (there is no group selection step: the workflow decides which messages reach the node). No account open
  * yet → on first use (FinTrack has exactly one account) open that account automatically, as the UI does.
  */
 async function ledgerOf(ctx) {
@@ -127,7 +127,7 @@ async function ledgerOf(ctx) {
     await proxy.ensureSession(deplao, state.requireDeployed(await state.getFinTrackConfig(deplao, settings)));
     active = await state.getActive(deplao);
   }
-  if (!active) throw new PluginError('NOT_CONFIGURED', 'Chưa mở tài khoản FinTrack nào: mở ứng dụng FinTrack trong Deplao để đăng nhập / tạo tài khoản.');
+  if (!active) throw new PluginError('NOT_CONFIGURED', 'Chưa mở tài khoản FinTrack nào: mở ứng dụng FinTrack trong Zagi để đăng nhập / tạo tài khoản.');
   return { workspaceId: active.id };
 }
 
@@ -158,7 +158,7 @@ async function resolveMessage(ctx, msg) {
   return { kind: msg.text ? 'text' : 'other', content };
 }
 
-/** The message's file via Deplao (downloaded with the Zalo account's session) → { base64, mime } (empty if no file). */
+/** The message's file via Zagi (downloaded with the Zalo account's session) → { base64, mime } (empty if no file). */
 async function downloadMedia(ctx, msg, label) {
   const media = await withTimeout(ctx.deplao.chat.downloadMessageMedia({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.DOWNLOAD_MEDIA, label);
   return media && typeof media.base64 === 'string' ? { base64: media.base64, mime: String(media.mime || '') } : { base64: '', mime: '' };
@@ -206,7 +206,7 @@ async function transcribeVoice(ctx, msg, content, { workspaceId, deadline, reser
 
 /**
  * Can the account's assistant (or the one set on the node) read images? Picks the assistant like lib/proxy (aiFor):
- * a Deplao assistant → no (Deplao only takes text); FinTrack's own assistant → per supportsImages (OpenAI, Gemini;
+ * a Zagi assistant → no (Zagi only takes text); FinTrack's own assistant → per supportsImages (OpenAI, Gemini;
  * DeepSeek only with Flash).
  * → 'ok' | 'deplao' | 'model' | 'unknown'
  */
@@ -293,7 +293,7 @@ function assistantErrorKind(status, code) {
   return 'fintrack';
 }
 
-/** A turn of processing one message: node config, message, deadline (Deplao stops nodes after 60 s), group replies. */
+/** A turn of processing one message: node config, message, deadline (Zagi stops nodes after 60 s), group replies. */
 class Turn {
   constructor(nodeCfg, msg, accountId, ctx) {
     this.ctx = ctx;
@@ -552,7 +552,7 @@ async function processMessage(turn) {
 
 // ─── “ok” / “huỷ” in the group ───────────────────────────────────────────────
 
-/** The message being replied to (quoted): from the trigger, else looked up in Deplao (quote_data). */
+/** The message being replied to (quoted): from the trigger, else looked up in Zagi (quote_data). */
 async function quoteOf(ctx, msg) {
   if (msg.quote !== undefined) return msg.quote;
   if (!msg.msgId || !msg.threadId) return null;
@@ -589,7 +589,7 @@ async function commandTarget(ctx, msg) {
 
 /**
  * “ok” → FinTrack records every pending entry of the draft; “huỷ” → reverses recorded entries (auto mode / after “ok”)
- * and drops the pending rest. Only the original sender or the account owner (a Zalo account on this Deplao) may do
+ * and drops the pending rest. Only the original sender or the account owner (a Zalo account on this Zagi) may do
  * this. Replies quote the command message; an unquoted command with nothing left to do stays silent.
  */
 async function runCommand(turn, { command, ref, quoted }) {
@@ -649,7 +649,7 @@ async function runCommand(turn, { command, ref, quoted }) {
 
 /**
  * Node fintrack.record.
- * @param {object} nodeCfg  node config (variables already substituted by Deplao): account, mode, replyInGroup,
+ * @param {object} nodeCfg  node config (variables already substituted by Zagi): account, mode, replyInGroup,
  *                          quoteReply, voice, images, assistantId
  * @param {object} run      { trigger, pageId, … }
  * @param {object} ctx      { deplao, settings }

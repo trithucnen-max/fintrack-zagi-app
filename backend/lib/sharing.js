@@ -2,7 +2,7 @@
 /**
  * "Chia sẻ FinTrack" (Share FinTrack) on the Options page (CONTRACTS §3.4): public sign-up of this FinTrack, i.e. the
  * same instance settings as FinTrack → Settings → Accounts → "Đăng ký tài khoản" (GET / PUT /api/admin/settings, admins
- * only). Requests go through the proxy with the session of the account open in Deplao; FinTrack decides whether that
+ * only). Requests go through the proxy with the session of the account open in Zagi; FinTrack decides whether that
  * account is an admin. The public address itself comes from `status` (fintrack.url).
  *
  *  - shareSettings: {} → { access: 'admin', settings } | { access: 'signed_out' | 'not_admin', message }.
@@ -21,7 +21,7 @@ const { bodyError, isPlainObject } = require('./util');
 const PATH = '/admin/settings';
 /** FinTrack's own bound for maxAccounts (instanceSettingsInput in apps/api/src/instance-settings.ts). */
 const MAX_ACCOUNTS_LIMIT = 1_000_000;
-const SIGNED_OUT = 'Đăng nhập tài khoản quản trị FinTrack trong Deplao (mục Tài khoản FinTrack) để bật đăng ký cho người khác.';
+const SIGNED_OUT = 'Đăng nhập tài khoản quản trị FinTrack trong Zagi (mục Tài khoản FinTrack) để bật đăng ký cho người khác.';
 const SESSION_LOST = 'Phiên đăng nhập của tài khoản đang mở đã hết hạn. Mở FinTrack để đăng nhập lại.';
 const NOT_ADMIN = 'Chỉ quản trị FinTrack mới quản lý tài khoản.';
 const OUTDATED = 'FinTrack đang chạy là bản cũ, chưa có cài đặt đăng ký. Bấm “Cập nhật FinTrack” ở mục FinTrack trên Cloudflare (dữ liệu giữ nguyên).';
@@ -57,7 +57,7 @@ function patchOf(params) {
   return patch;
 }
 
-/** /admin/settings as the account open in Deplao → { status, body }, or null when no account is open. */
+/** /admin/settings as the account open in Zagi → { status, body }, or null when no account is open. */
 async function askFinTrack(ctx, method, body) {
   state.requireDeployed(await state.getFinTrackConfig(ctx.deplao, ctx.settings));
   const active = await state.getActive(ctx.deplao);

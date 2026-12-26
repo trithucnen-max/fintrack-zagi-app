@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Plugin state in deplao.storage (the plugin's own KV, stored in the Deplao workspace database on this machine). See
+ * Plugin state in deplao.storage (the plugin's own KV, stored in the Zagi workspace database on this machine). See
  * SECURITY.md for the integration secret and session tokens; the key list is in docs/ARCHITECTURE.md.
  *
  * A plain read (`get`) swallows errors → null. Every read-modify-write runs inside one lock (`lock`, not re-entrant)
@@ -25,7 +25,7 @@ const read = (deplao, key) => deplao.storage.get(key);
 const set = (deplao, key, value) => deplao.storage.set(key, value);
 const del = (deplao, key) => deplao.storage.delete(key);
 
-/** Secret: the app settings value (x-secret, encrypted by Deplao) wins over the one the plugin generated on deploy. */
+/** Secret: the app settings value (x-secret, encrypted by Zagi) wins over the one the plugin generated on deploy. */
 async function getSecret(deplao, settings) {
   const fromSettings = typeof settings?.integrationSecret === 'string' ? settings.integrationSecret.trim() : '';
   if (fromSettings) return { secret: fromSettings, source: 'settings' };
@@ -33,7 +33,7 @@ async function getSecret(deplao, settings) {
   return typeof stored === 'string' && stored ? { secret: stored, source: 'storage' } : { secret: '', source: 'none' };
 }
 
-/** Valid DNS name (lowercase, ≥ 2 labels), the same check Deplao applies to custom domains. */
+/** Valid DNS name (lowercase, ≥ 2 labels), the same check Zagi applies to custom domains. */
 const HOSTNAME_RE = /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** Custom domain attached to the Worker: { hostname, zoneName, attachedAt, verifiedAt } or null. */
@@ -78,7 +78,7 @@ function requireDeployed(cfg) {
   return cfg;
 }
 
-// ─── FinTrack accounts on this Deplao ────────────────────────────────────────
+// ─── FinTrack accounts on this Zagi ────────────────────────────────────────
 //
 // Each FinTrack account has its own workspace; everything is keyed by workspaceId.
 //  - ACTIVE_ACCOUNT: the account open in the UI (absent before sign-in / after sign-out).
@@ -172,7 +172,7 @@ function clearSession(deplao, workspaceId, { token } = {}) {
 
 // ─── AI assistant per account ────────────────────────────────────────────────
 
-/** { source: 'deplao' | 'fintrack', id }; nothing chosen yet = Deplao's default assistant. */
+/** { source: 'deplao' | 'fintrack', id }; nothing chosen yet = Zagi's default assistant. */
 async function getAiChoice(deplao, workspaceId) {
   const map = await get(deplao, KEYS.AI_CHOICE);
   const c = isPlainObject(map) && workspaceId ? map[String(workspaceId)] : null;

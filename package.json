@@ -1,6 +1,6 @@
 {
   "name": "fintrack-zagi-app",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Ứng dụng Zagi: FinTrack đầy đủ trong Zagi — chạy trên Cloudflare của bạn, trợ lý AI của FinTrack hoặc của Zagi, nhiều tài khoản; tuỳ chọn ghi chi tiêu từ nhóm Zalo (chữ, ghi âm, ảnh).",
   "keywords": [

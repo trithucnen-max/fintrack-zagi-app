@@ -13,14 +13,14 @@
 (function () {
   'use strict';
   const h = FT.h;
-  const HOMEPAGE = 'https://github.com/babyvibe/fintrack-deplao-app';
+  const HOMEPAGE = 'https://github.com/trithucnen-max/fintrack-zagi-app';
 
   const S = {
     status: null,
     /** Status comes from the quick check (entry page): no Cloudflare data yet → that section shows a skeleton. */
     quick: false,
     statusError: null,
-    /** Connected to the Deplao SDK (deplao.ready). */
+    /** Connected to the Zagi SDK (deplao.ready). */
     started: false,
     deploy: { job: null, busy: false, error: null, rotate: false },
     /** Custom domain: the attach form opens right under its row (editing), the account's zones load lazily, attaching runs as a background job (job). */
@@ -63,7 +63,7 @@
   const errorBox = (err) => (err ? alertBox('error', err.message || String(err)) : null);
   const row = (label, value) => h('div', { class: 'kv' }, h('div', { class: 'kv__k' }, label), h('div', { class: 'kv__v' }, value));
   const skeleton = (n) => h('div', { class: 'skeleton-list', 'aria-busy': 'true' }, Array.from({ length: n || 2 }, () => h('div', { class: 'skeleton' })));
-  const cacheHint = () => h('span', { class: 'hint' }, 'Deplao lưu kết quả kiểm tra Cloudflare khoảng 1 phút: vừa sửa xong thì đợi chút rồi bấm “Kiểm tra lại”.');
+  const cacheHint = () => h('span', { class: 'hint' }, 'Zagi lưu kết quả kiểm tra Cloudflare khoảng 1 phút: vừa sửa xong thì đợi chút rồi bấm “Kiểm tra lại”.');
 
   /** opts: { kind, small, disabled, busy, busyLabel, title, ariaLabel (for buttons repeated per row: "Mở" → "Mở tài khoản …"), id, hidden } */
   function button(label, onClick, opts) {
@@ -114,7 +114,7 @@
   const REASONS = {
     not_deployed: ['info', 'FinTrack chưa được triển khai lên Cloudflare. Bắt đầu ở mục “FinTrack trên Cloudflare” bên dưới.'],
     unreachable: ['warn', 'Chưa kết nối được FinTrack trên Cloudflare. Xem chi tiết ở mục bên dưới; vừa triển khai thì đợi 1 phút rồi bấm “Kiểm tra lại”.'],
-    bundle_incomplete: ['warn', 'Gói FinTrack đi kèm ứng dụng thiếu giao diện (vendor/fintrack/app), nên chưa mở được FinTrack trong Deplao. Cài bản phát hành đầy đủ của ứng dụng.'],
+    bundle_incomplete: ['warn', 'Gói FinTrack đi kèm ứng dụng thiếu giao diện (vendor/fintrack/app), nên chưa mở được FinTrack trong Zagi. Cài bản phát hành đầy đủ của ứng dụng.'],
   };
 
   function renderHeader() {
@@ -138,7 +138,7 @@
     if (st) {
       const p = st.plugin || {};
       const d = st.deplao || {};
-      document.getElementById('foot-version').textContent = `FinTrack cho Deplao ${p.version || ''}${d.appVersion ? ` · Deplao ${d.appVersion}` : ''} ·`;
+      document.getElementById('foot-version').textContent = `FinTrack cho Zagi ${p.version || ''}${d.appVersion ? ` · Zagi ${d.appVersion}` : ''} ·`;
     }
   }
 
@@ -305,13 +305,13 @@
 
     if (cf.supported === false) {
       canDeploy = false;
-      parts.push(alertBox('warn', 'Bản Deplao đang dùng chưa hỗ trợ triển khai lên Cloudflare cho ứng dụng. Cập nhật Deplao lên bản mới nhất.'));
+      parts.push(alertBox('warn', 'Bản Zagi đang dùng chưa hỗ trợ triển khai lên Cloudflare cho ứng dụng. Cập nhật Zagi lên bản mới nhất.'));
     } else if (cf.error) {
       canDeploy = false;
       parts.push(alertBox('error', cf.error.message));
     } else if (!cf.connected) {
       canDeploy = false;
-      parts.push(alertBox('warn', ['Deplao chưa kết nối Cloudflare. Mở ', strong('Cài đặt → Internet & Đám mây → Kết nối Cloudflare'), ', kết nối xong bấm “Kiểm tra lại”.', cacheHint()]));
+      parts.push(alertBox('warn', ['Zagi chưa kết nối Cloudflare. Mở ', strong('Cài đặt → Internet & Đám mây → Kết nối Cloudflare'), ', kết nối xong bấm “Kiểm tra lại”.', cacheHint()]));
     } else if (cf.missing && cf.missing.length) {
       canDeploy = false;
       parts.push(alertBox('warn', ['Token Cloudflare còn thiếu quyền ', strong(cf.missing.join(', ')), '. Tạo lại token ở Cài đặt → Internet & Đám mây → Kết nối Cloudflare (link mẫu đã có sẵn quyền Worker và D1).', cacheHint()]));
@@ -400,7 +400,7 @@
   /** Value of the "Tên miền riêng" (custom domain) row: hostnames attached to the Worker (in use / waiting for DNS / unused) + attach button. */
   function domainValue(st) {
     const dm = (st.cloudflare && st.cloudflare.domains) || null;
-    if (!dm || !dm.supported) return muted('Cập nhật Deplao lên bản mới nhất để gắn tên miền ngay tại đây.');
+    if (!dm || !dm.supported) return muted('Cập nhật Zagi lên bản mới nhất để gắn tên miền ngay tại đây.');
     if (dm.error) return h('div', { class: 'stack-sm' }, h('span', { class: 'text-warn' }, dm.error.message), button('Thử lại', () => refresh(), { small: true }));
     const list = dm.list || [];
     const cur = st.domain;
@@ -449,7 +449,7 @@
         h('span', { class: 'domain-form__dot', 'aria-hidden': 'true' }, '.'),
         h('select', { id: 'domain-zone', class: 'input', 'aria-label': 'Tên miền', onchange: (e) => { d.zone = e.target.value; const p = document.getElementById('domain-preview'); if (p) p.textContent = preview(); } },
           d.zones.map((z) => h('option', { value: z.name, selected: z.name === d.zone }, z.name)))),
-      h('span', { class: 'hint' }, ['Địa chỉ mới: ', h('strong', { id: 'domain-preview' }, preview()), '. Cloudflare tự tạo bản ghi DNS và chứng chỉ (thường 1 đến 5 phút); Deplao sẽ hỏi bạn xác nhận. Chỉ dùng tên chưa có bản ghi DNS.']),
+      h('span', { class: 'hint' }, ['Địa chỉ mới: ', h('strong', { id: 'domain-preview' }, preview()), '. Cloudflare tự tạo bản ghi DNS và chứng chỉ (thường 1 đến 5 phút); Zagi sẽ hỏi bạn xác nhận. Chỉ dùng tên chưa có bản ghi DNS.']),
       errorBox(d.error),
       h('div', { class: 'actions' },
         button('Gắn tên miền', onDomainAttach, { kind: 'primary', busy: d.busy === 'attach', busyLabel: 'Đang gửi…' }),
@@ -585,7 +585,7 @@
     await refresh();
   }
 
-  // ─── FinTrack accounts in Deplao ─────────────────────────────────────────
+  // ─── FinTrack accounts in Zagi ─────────────────────────────────────────
 
   function renderWorkspace() {
     const sec = secEl('workspace');
@@ -606,7 +606,7 @@
     } else {
       parts.push(alertBox('info', ft.workspaceState === 'none'
         ? 'FinTrack chưa có tài khoản nào. Mở FinTrack để tạo tài khoản đầu tiên (tài khoản quản trị).'
-        : 'Chưa đăng nhập tài khoản FinTrack nào trong Deplao. Mở FinTrack để đăng nhập, chọn tài khoản đã ghi nhớ hoặc tạo tài khoản mới.'));
+        : 'Chưa đăng nhập tài khoản FinTrack nào trong Zagi. Mở FinTrack để đăng nhập, chọn tài khoản đã ghi nhớ hoặc tạo tài khoản mới.'));
     }
     if (others.length) {
       parts.push(h('span', { class: 'label' }, acc ? 'Tài khoản khác đã ghi nhớ' : 'Tài khoản đã ghi nhớ'));
@@ -616,7 +616,7 @@
           avatarNode(who),
           h('span', { class: 'pick__name' }, who, a.name && a.email ? muted(` · ${a.email}`) : null),
           button('Mở', () => onSwitchAccount(a), { small: true, disabled: S.ws.busy, ariaLabel: `Mở tài khoản ${who}` }),
-          button('Quên', () => onForgetAccount(a), { small: true, kind: 'ghost', disabled: S.ws.busy, title: 'Bỏ ghi nhớ: lần sau phải nhập mật khẩu', ariaLabel: `Quên tài khoản ${who} trên Deplao này` }));
+          button('Quên', () => onForgetAccount(a), { small: true, kind: 'ghost', disabled: S.ws.busy, title: 'Bỏ ghi nhớ: lần sau phải nhập mật khẩu', ariaLabel: `Quên tài khoản ${who} trên Zagi này` }));
       })));
     }
     parts.push(h('div', { class: 'actions' },
@@ -624,7 +624,7 @@
         ? button('Thêm tài khoản', () => openApp('add-account'), { kind: 'primary', disabled: !st.ready, title: 'Mở FinTrack ở màn đăng nhập / tạo tài khoản' })
         : button('Mở FinTrack để đăng nhập', () => openApp(), { kind: 'primary', disabled: !st.ready }),
       acc ? button('Đăng xuất', onSignOut, { kind: 'ghost', disabled: S.ws.busy }) : null));
-    parts.push(h('p', { class: 'hint' }, 'Mỗi tài khoản một sổ, dữ liệu riêng. Trong FinTrack, nút tài khoản ở góc trên để chuyển nhanh, thêm tài khoản hoặc đăng xuất. “Ghi nhớ mật khẩu” = Deplao giữ phiên đăng nhập để chuyển qua lại không phải nhập lại; mật khẩu không được lưu.'));
+    parts.push(h('p', { class: 'hint' }, 'Mỗi tài khoản một sổ, dữ liệu riêng. Trong FinTrack, nút tài khoản ở góc trên để chuyển nhanh, thêm tài khoản hoặc đăng xuất. “Ghi nhớ mật khẩu” = Zagi giữ phiên đăng nhập để chuyển qua lại không phải nhập lại; mật khẩu không được lưu.'));
     FT.mount(el, parts);
     setSec('workspace', acc ? 'done' : 'todo', acc ? 'Đã đăng nhập' : 'Chưa đăng nhập');
   }
@@ -651,7 +651,7 @@
     const ok = await FT.confirm({
       title: `Đăng xuất ${acc.name || acc.email}?`,
       body: h('ul', { class: 'bullets' },
-        h('li', null, 'FinTrack trong Deplao thôi dùng tài khoản này cho tới khi bạn đăng nhập hoặc chọn lại.'),
+        h('li', null, 'FinTrack trong Zagi thôi dùng tài khoản này cho tới khi bạn đăng nhập hoặc chọn lại.'),
         h('li', null, remembered
           ? 'Tài khoản vẫn nằm trong danh sách ghi nhớ: mở lại không cần mật khẩu (bấm “Quên” để bỏ hẳn).'
           : 'Tài khoản này không được ghi nhớ: lần sau phải nhập mật khẩu.')),
@@ -779,17 +779,17 @@
 
   if (window.deplao && typeof deplao.ready === 'function') {
     deplao.ready(init);
-    // The SDK never reports ready (broken channel to Deplao) → show a clear error instead of hanging on the loading screen.
+    // The SDK never reports ready (broken channel to Zagi) → show a clear error instead of hanging on the loading screen.
     setTimeout(() => {
       if (S.started) return;
       showPage();
-      S.statusError = { message: 'Chưa kết nối được với Deplao. Đóng rồi mở lại ứng dụng.' };
+      S.statusError = { message: 'Chưa kết nối được với Zagi. Đóng rồi mở lại ứng dụng.' };
       renderAll();
     }, 8000);
   } else {
-    // Opened outside Deplao (a regular browser): no SDK.
+    // Opened outside Zagi (a regular browser): no SDK.
     showPage();
-    S.statusError = { message: 'Trang này chỉ chạy bên trong Deplao (Công cụ → Ứng dụng, API & Webhook).' };
+    S.statusError = { message: 'Trang này chỉ chạy bên trong Zagi (Công cụ → Ứng dụng, API & Webhook).' };
     renderAll();
   }
 })();

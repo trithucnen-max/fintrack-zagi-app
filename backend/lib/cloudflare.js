@@ -1,7 +1,7 @@
 'use strict';
 /**
  * deplao.cloudflare (CONTRACTS §1.1) + reading the bundled FinTrack package (vendor/fintrack/bundle.json, §1.2).
- * The Cloudflare token never reaches the plugin: every call goes through Deplao (main process).
+ * The Cloudflare token never reaches the plugin: every call goes through Zagi (main process).
  */
 
 const fs = require('fs');
@@ -10,7 +10,7 @@ const { BUNDLE_DIR } = require('./constants');
 const { isPlainObject, safeJsonParse } = require('./util');
 
 /**
- * deplao.cloudflare if the running Deplao version supports it, otherwise null.
+ * deplao.cloudflare if the running Zagi version supports it, otherwise null.
  * (The backend SDK returns a Proxy for unknown groups: deplao.cloudflare.d1 is then a function, not an object with
  * ensure.)
  */
@@ -25,12 +25,12 @@ function getCloudflare(deplao) {
   return cf;
 }
 
-/** Installed plugin directory (Deplao passes DEPLAO_PLUGIN_DIR to the plugin process). */
+/** Installed plugin directory (Zagi passes DEPLAO_PLUGIN_DIR to the plugin process). */
 function pluginDir() {
   return process.env.DEPLAO_PLUGIN_DIR || path.resolve(__dirname, '..', '..');
 }
 
-/** Safe relative path (same rules as Deplao). */
+/** Safe relative path (same rules as Zagi). */
 function isSafeRelative(p) {
   return typeof p === 'string' && !!p && p.length <= 200 && !p.includes('\\') && !p.includes('\0') && !p.includes(':') && !p.startsWith('/') && p.split('/').every((s) => s !== '..');
 }
@@ -72,7 +72,7 @@ function readBundleInfo(dir = pluginDir()) {
   } catch {
     migrationCount = 0;
   }
-  // Deplao edition of the FinTrack UI (CONTRACTS §1.2 "app", §3.1): <bundle>/app/index.html.
+  // Zagi edition of the FinTrack UI (CONTRACTS §1.2 "app", §3.1): <bundle>/app/index.html.
   const appRel = isSafeRelative(json.app) ? json.app : 'app';
   const hasApp = fs.existsSync(path.join(dir, ...BUNDLE_DIR.split('/'), ...appRel.split('/'), 'index.html'));
   return {

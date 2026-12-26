@@ -100,7 +100,7 @@
   };
 
   /**
-   * Copy text during a click → Promise<boolean>. Deplao's app frame has no clipboard-write permission, so the async
+   * Copy text during a click → Promise<boolean>. Zagi's app frame has no clipboard-write permission, so the async
    * Clipboard API is refused there; the legacy copy command on a hidden field still works (the API is the fallback).
    */
   FT.copyText = function copyText(text) {

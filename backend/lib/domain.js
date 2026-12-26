@@ -1,14 +1,14 @@
 'use strict';
 /**
  * Custom domain for the FinTrack Worker (CONTRACTS §1.1, §3.4) through deplao.cloudflare.zones + workers.domains.*
- * (older Deplao versions lack them → supported: false, and the Options page ("Tuỳ chọn") asks the user to update
- * Deplao).
+ * (older Zagi versions lack them → supported: false, and the Options page ("Tuỳ chọn") asks the user to update
+ * Zagi).
  *
- *  - Attach: Deplao validates the name (a new subdomain of a zone in the account, never overwriting an existing DNS
- *    record), then asks the user in a Deplao dialog; Cloudflare creates the DNS record + certificate itself. The app
+ *  - Attach: Zagi validates the name (a new subdomain of a zone in the account, never overwriting an existing DNS
+ *    record), then asks the user in a Zagi dialog; Cloudflare creates the DNS record + certificate itself. The app
  *    only uses that hostname as the FinTrack URL once https://<hostname>/api/integration/health answers (verifiedAt);
  *    until then it keeps using workers.dev.
- *  - Detach: only hostnames of the "fintrack" Worker (Deplao will not touch other Workers' hostnames); the URL goes
+ *  - Detach: only hostnames of the "fintrack" Worker (Zagi will not touch other Workers' hostnames); the URL goes
  *    back to workers.dev.
  *  - A hostname in use that stops answering while workers.dev still runs → clear verifiedAt (falls back to workers.dev
  *    until checked again).
@@ -24,7 +24,7 @@ const { withTimeout, sleep, cleanLine } = require('./util');
 /** Subdomain: a single DNS label, e.g. "fintrack" → fintrack.<zone>. */
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-/** deplao.cloudflare if it has the domain functions (newer Deplao) → cf, otherwise null. */
+/** deplao.cloudflare if it has the domain functions (newer Zagi) → cf, otherwise null. */
 function domainsApi(deplao) {
   const cf = getCloudflare(deplao);
   const d = cf && cf.workers && cf.workers.domains;
@@ -34,7 +34,7 @@ function domainsApi(deplao) {
 
 function requireApi(deplao) {
   const cf = domainsApi(deplao);
-  if (!cf) throw new PluginError('UNSUPPORTED', 'Bản Deplao đang dùng chưa gắn được tên miền cho ứng dụng. Cập nhật Deplao lên bản mới nhất.');
+  if (!cf) throw new PluginError('UNSUPPORTED', 'Bản Zagi đang dùng chưa gắn được tên miền cho ứng dụng. Cập nhật Zagi lên bản mới nhất.');
   return cf;
 }
 
@@ -54,7 +54,7 @@ async function listZones(deplao) {
   return (Array.isArray(zones) ? zones : []).map(zoneView).filter((z) => z.id && state.HOSTNAME_RE.test(z.name));
 }
 
-/** Hostnames attached to the "fintrack" Worker (Deplao caches the list for ~1 minute). */
+/** Hostnames attached to the "fintrack" Worker (Zagi caches the list for ~1 minute). */
 async function listDomains(deplao, timeoutMs = C.TIMEOUTS.CLOUDFLARE) {
   const cf = requireApi(deplao);
   const list = await withTimeout(cf.workers.domains.list(C.RESOURCE_NAME), timeoutMs, 'Cloudflare');
@@ -87,13 +87,13 @@ async function targetHostname(deplao, params) {
 }
 
 /**
- * "Gắn tên miền" (Attach domain) background job: Deplao asks the user (no time limit) → Cloudflare attaches → wait for
+ * "Gắn tên miền" (Attach domain) background job: Zagi asks the user (no time limit) → Cloudflare attaches → wait for
  * DNS + certificate (retry every 10 seconds, up to 15 minutes) → use it as the FinTrack URL.
  */
 async function runAttach(ctx, target, progress, deps = {}) {
   const { deplao, settings } = ctx;
   const cf = requireApi(deplao);
-  progress('attach', 'running', `Gắn ${target.hostname}: xác nhận ở hộp thoại của Deplao`);
+  progress('attach', 'running', `Gắn ${target.hostname}: xác nhận ở hộp thoại của Zagi`);
   const res = await cf.workers.domains.attach(C.RESOURCE_NAME, target.hostname);
   const hostname = res && typeof res.hostname === 'string' && res.hostname ? res.hostname : target.hostname;
   const zoneName = (res && res.zoneName) || target.zoneName;

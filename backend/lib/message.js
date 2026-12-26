@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Reads messages from Deplao trigger data.
+ * Reads messages from Zagi trigger data.
  *
  * The "Khi nhận tin nhắn" (On message received) trigger (trigger.message, Zalo) puts a flattened object in run.trigger:
  *   { fromId, fromName, content, images, threadId, groupName, isGroup, msgId, cliMsgId, timestamp, isSelf, zaloId, … }
@@ -39,7 +39,7 @@ function isZaloMediaUrl(url) {
   return ZALO_MEDIA_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
-/** Photo links on the Zalo CDN (at most 3): Deplao's $trigger.images, or params.hd / href of a photo's content. */
+/** Photo links on the Zalo CDN (at most 3): Zagi's $trigger.images, or params.hd / href of a photo's content. */
 function imageUrls(list) {
   const out = [];
   for (const v of Array.isArray(list) ? list : []) {
@@ -50,7 +50,7 @@ function imageUrls(list) {
   return out;
 }
 
-/** Quote of a message (the one it replies to) → { msgId, cliMsgId }: zca-js `quote` or Deplao's stored quote_data. */
+/** Quote of a message (the one it replies to) → { msgId, cliMsgId }: zca-js `quote` or Zagi's stored quote_data. */
 function quoteRef(q) {
   if (!isPlainObject(q)) return null;
   const msgId = str(q.globalMsgId || q.msgId || '');
@@ -92,7 +92,7 @@ function chatCommand(text, { quoted = false } = {}) {
  * run.trigger (+ run.pageId) → normalised message.
  * @returns {{ accountId, threadId, groupName, msgId, cliMsgId, senderId, senderName, text, isSelf, isGroup, timestamp,
  *   msgType, rawContent, hasImage, images, quote }} where quote: { msgId, cliMsgId } | null (not a reply) | undefined
- *   (Deplao's trigger carries no quote → looked up via getMessage when needed)
+ *   (Zagi's trigger carries no quote → looked up via getMessage when needed)
  */
 function extractTriggerMessage(trigger, pageId) {
   const t = isPlainObject(trigger) ? trigger : {};
@@ -133,11 +133,11 @@ function extractTriggerMessage(trigger, pageId) {
     timestamp: Number(t.timestamp) || Date.now(),
     msgType: str(t.msgType || ''),
     rawContent: null,
-    // Photo message: Deplao passes photo links (HD, thumb…) and content is then the caption (may be empty). hasImage
+    // Photo message: Zagi passes photo links (HD, thumb…) and content is then the caption (may be empty). hasImage
     // flags a possible photo (its type gets looked up); images keeps only Zalo CDN links, for fallback downloads.
     hasImage: Array.isArray(t.images) && t.images.some((v) => typeof v === 'string' && v.trim() !== ''),
     images: imageUrls(t.images),
-    // Deplao's trigger does not carry the quote yet (unless added): undefined = unknown, look it up when needed.
+    // Zagi's trigger does not carry the quote yet (unless added): undefined = unknown, look it up when needed.
     quote: t.quote === undefined ? undefined : quoteRef(t.quote),
   };
 }
@@ -187,7 +187,7 @@ function isVoiceType(msgType) {
 }
 
 /**
- * Voice note link + duration from content (JSON string or object), like Deplao's VoiceBubble:
+ * Voice note link + duration from content (JSON string or object), like Zagi's VoiceBubble:
  * href, or params.m4a / params.url (Zalo CDN only); duration in ms or seconds (values over 300 are taken as ms).
  */
 function voiceInfoFromContent(content) {

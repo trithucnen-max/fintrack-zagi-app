@@ -128,7 +128,7 @@ function createFinTrackClient({ fetch, baseUrl, secret, workspaceId, timeoutMs =
     session: (opts) => request('POST', '/api/integration/session', { body: {}, timeout: t(opts, timeoutMs) }),
     /** { audio: base64, mime } → { text, model } */
     transcribe: ({ audio, mime }, opts) => request('POST', '/api/integration/transcribe', { body: { audio, mime }, timeout: t(opts, TIMEOUTS.TRANSCRIBE) }),
-    /** Creates a FinTrack account (with its own workspace) from Deplao → { user, session: { token, expiresAt } }. */
+    /** Creates a FinTrack account (with its own workspace) from Zagi → { user, session: { token, expiresAt } }. */
     createAccount: ({ email, displayName, password }, opts) => request('POST', '/api/integration/accounts', { body: { email, displayName, password }, workspace: false, timeout: t(opts, timeoutMs) }),
   };
 }

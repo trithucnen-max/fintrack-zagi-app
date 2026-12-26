@@ -1,11 +1,11 @@
 'use strict';
 /**
- * FinTrack accounts in Deplao (CONTRACTS §3.2, commands accounts / login / register / switchAccount / forgetAccount /
+ * FinTrack accounts in Zagi (CONTRACTS §3.2, commands accounts / login / register / switchAccount / forgetAccount /
  * logout): sign in with a password, create a new account (through the integration secret, so it does not depend on
  * FinTrack's public sign-up, which is closed after the first account unless an admin opens it), quick switch between
  * "Ghi nhớ mật khẩu" (remember password) accounts, sign out.
  *
- * "Ghi nhớ mật khẩu" does NOT store the password: for a remembered account Deplao keeps the session and mints a new one
+ * "Ghi nhớ mật khẩu" does NOT store the password: for a remembered account Zagi keeps the session and mints a new one
  * with the integration secret when it expires, so switching back and forth needs no password. Once forgotten, the
  * account needs a password sign-in again.
  */
@@ -40,7 +40,7 @@ function httpFailure(res, fallback) {
   return new PluginError(httpErrorCode(res.status), bodyError(res.json) || fallback);
 }
 
-const OUTDATED = 'FinTrack đang chạy là bản cũ, chưa tạo được tài khoản từ Deplao. Bấm “Cập nhật FinTrack” ở trang Tuỳ chọn (dữ liệu giữ nguyên).';
+const OUTDATED = 'FinTrack đang chạy là bản cũ, chưa tạo được tài khoản từ Zagi. Bấm “Cập nhật FinTrack” ở trang Tuỳ chọn (dữ liệu giữ nguyên).';
 
 /** List for the account picker / account menu: the open account + remembered accounts. No tokens. */
 async function accounts(params, ctx) {
@@ -97,7 +97,7 @@ async function switchAccount(params, ctx) {
   const { deplao } = ctx;
   const workspaceId = workspaceIdOf(params.workspaceId);
   const account = (await state.listAccounts(deplao)).find((a) => a.workspaceId === workspaceId);
-  if (!account) throw new PluginError('NOT_FOUND', 'Tài khoản này chưa được ghi nhớ trên Deplao: đăng nhập bằng mật khẩu.');
+  if (!account) throw new PluginError('NOT_FOUND', 'Tài khoản này chưa được ghi nhớ trên Zagi: đăng nhập bằng mật khẩu.');
   const cfg = state.requireDeployed(await state.getFinTrackConfig(deplao, ctx.settings));
   const deadline = createDeadline(C.COMMAND_BUDGET_MS);
   const left = (cap) => Math.max(3000, Math.min(cap, deadline.remaining() - 1000));

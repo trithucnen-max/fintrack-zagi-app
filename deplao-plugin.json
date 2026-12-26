@@ -1,7 +1,7 @@
 {
   "id": "io.github.trithucnen-max.fintrack",
   "name": "FinTrack",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "apiVersion": 1,
   "minDeplaoVersion": "26.11.0",
   "description": "FinTrack đầy đủ ngay trong Zagi: thu chi, ngân sách, đầu tư, tiết kiệm, báo cáo, trợ lý AI. Chạy trên Cloudflare của chính bạn, triển khai một lần rồi dùng; trợ lý AI của FinTrack (OpenAI / Gemini / DeepSeek) hoặc của Zagi; nhiều tài khoản, chuyển nhanh. Node Workflow ghi chi tiêu từ tin Zalo (chữ, ghi âm, ảnh).",

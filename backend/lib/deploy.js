@@ -18,11 +18,11 @@ const { randomSecret, normalizeBaseUrl, workersDevUrl, sleep, withTimeout } = re
 async function precheck(deplao) {
   const cf = getCloudflare(deplao);
   if (!cf) {
-    throw new PluginError('CF_UNSUPPORTED', 'Bản Deplao đang dùng chưa hỗ trợ triển khai lên Cloudflare cho ứng dụng. Cập nhật Deplao lên bản mới nhất.');
+    throw new PluginError('CF_UNSUPPORTED', 'Bản Zagi đang dùng chưa hỗ trợ triển khai lên Cloudflare cho ứng dụng. Cập nhật Zagi lên bản mới nhất.');
   }
   const st = await withTimeout(cf.status(), 12_000, 'Kiểm tra Cloudflare');
   if (!st || !st.connected) {
-    throw new PluginError('CF_NOT_CONNECTED', 'Deplao chưa kết nối Cloudflare. Mở Cài đặt → Internet & Đám mây → Kết nối Cloudflare.');
+    throw new PluginError('CF_NOT_CONNECTED', 'Zagi chưa kết nối Cloudflare. Mở Cài đặt → Internet & Đám mây → Kết nối Cloudflare.');
   }
   if (Array.isArray(st.missing) && st.missing.length) {
     throw new PluginError('CF_PERMISSION', `Token Cloudflare còn thiếu quyền: ${st.missing.join(', ')}. Tạo lại token ở Cài đặt → Internet & Đám mây → Kết nối Cloudflare (link mẫu đã có sẵn quyền Worker và D1).`);

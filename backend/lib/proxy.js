@@ -5,12 +5,12 @@
  *  - Regular routes only (relative to /api); /integration/* is blocked (403), the integration secret is NEVER sent.
  *  - Sessions per account (workspace): the UI uses the open account; workflow nodes and draft commands pass their
  *    account (opts.workspaceId). Missing / expired → POST /api/integration/session, only for accounts remembered on
- *    this Deplao. No account open yet → send without a cookie so FinTrack shows its sign-in / sign-up screen (on first
+ *    this Zagi. No account open yet → send without a cookie so FinTrack shows its sign-in / sign-up screen (on first
  *    use, if FinTrack has exactly one account and the user never signed out → open that account automatically).
  *  - Headers (ASCII only): Cookie fintrack_session (URI-encoded token), X-FinTrack-Client: deplao; /assistant/* also
- *    gets X-FinTrack-AI: deplao | fintrack and X-FinTrack-Assistant: encodeURIComponent(<Deplao assistant name>).
+ *    gets X-FinTrack-AI: deplao | fintrack and X-FinTrack-Assistant: encodeURIComponent(<Zagi assistant name>).
  *  - set-cookie (sign-up / sign-in / sign-out) → store / clear the token of that account; signing out in the UI =
- *    signing out on Deplao (no automatic sign-in afterwards).
+ *    signing out on Zagi (no automatic sign-in afterwards).
  *  - 401 while using a session → mint a new session once (if allowed) and resend.
  *  - 428 code "delegate" → aiChat(raw_system) → resend with delegated { output, model, usage };
  *    502 code "bad_output" → ask the assistant once more (JSON only) if time allows.
@@ -30,7 +30,7 @@ const ASSISTANT_PATH = /^\/assistant\//;
 const JSON_ONLY = 'Câu trả lời vừa rồi không dùng được. Chỉ trả về đúng MỘT object JSON hợp lệ theo JSON schema đã cho, không markdown, không thêm chữ nào khác.';
 
 const minting = new Map(); // workspaceId → Promise of the session being minted
-const assistantCache = new Map(); // chosen Deplao assistant id ('' = default) → { at, value }
+const assistantCache = new Map(); // chosen Zagi assistant id ('' = default) → { at, value }
 let autoLinkCheckedAt = 0; // time of the last failed attempt to open an account automatically (0 or ≥ 2 accounts)
 
 /** Validate a UI request → { method, path, blocked }. Invalid → PluginError VALIDATION_ERROR. */
@@ -55,8 +55,8 @@ function validateRequest(req) {
 // ─── AI assistant ────────────────────────────────────────────────────────────
 
 /**
- * Deplao assistants to choose from (listAiAssistantOptions, scope ai:use: name / platform / model only).
- * null = this Deplao version lacks the function (only the default assistant can be used).
+ * Zagi assistants to choose from (listAiAssistantOptions, scope ai:use: name / platform / model only).
+ * null = this Zagi version lacks the function (only the default assistant can be used).
  */
 async function listAssistantOptions(deplao) {
   let list;
@@ -92,8 +92,8 @@ function assistantValue(a, chosen) {
 }
 
 /**
- * Deplao AI assistant for a choice: the chosen id (if still in Deplao) or Deplao's default assistant. The result is
- * cached 5 minutes; a failed lookup (Deplao busy, timeout) is not cached, so the next call retries. `chosen` = send
+ * Zagi AI assistant for a choice: the chosen id (if still in Zagi) or Zagi's default assistant. The result is
+ * cached 5 minutes; a failed lookup (Zagi busy, timeout) is not cached, so the next call retries. `chosen` = send
  * assistant_id when calling aiChat.
  */
 async function deplaoAssistant(deplao, pickedId = '') {
@@ -120,8 +120,8 @@ async function deplaoAssistant(deplao, pickedId = '') {
 
 /**
  * Assistant that answers for an account: { source: 'fintrack' } (FinTrack's own assistant) or
- * { source: 'deplao', assistant }. A workflow node set to its own Deplao assistant (assistantId) that still exists in
- * Deplao → always that one; otherwise → the account's choice.
+ * { source: 'deplao', assistant }. A workflow node set to its own Zagi assistant (assistantId) that still exists in
+ * Zagi → always that one; otherwise → the account's choice.
  */
 async function aiFor(deplao, workspaceId, overrideId) {
   if (overrideId) {
@@ -145,7 +145,7 @@ function resetCaches() {
 
 // ─── Sessions ────────────────────────────────────────────────────────────────
 
-/** May mint a session with the secret: only accounts remembered on this Deplao. */
+/** May mint a session with the secret: only accounts remembered on this Zagi. */
 async function canMint(deplao, workspaceId) {
   if (!workspaceId) return false;
   const accounts = await state.listAccounts(deplao);
@@ -291,7 +291,7 @@ async function send(deplao, cfg, { method, path, body, token, ai, timeoutMs = C.
     throw new PluginError(timedOut ? 'FT_TIMEOUT' : 'FT_NETWORK', timedOut ? 'FinTrack trả lời quá lâu. Thử lại sau.' : `Không kết nối được FinTrack (${hostOf(cfg.baseUrl)}). Kiểm tra mạng và trạng thái ở trang Tuỳ chọn.`);
   }
   if (res && res.truncated) {
-    throw new PluginError('TOO_LARGE', 'Dữ liệu FinTrack trả về lớn hơn 5 MB nên không mở được trong Deplao. Việc này (vd sao lưu, xuất dữ liệu lớn) hãy làm trên FinTrack bằng trình duyệt.');
+    throw new PluginError('TOO_LARGE', 'Dữ liệu FinTrack trả về lớn hơn 5 MB nên không mở được trong Zagi. Việc này (vd sao lưu, xuất dữ liệu lớn) hãy làm trên FinTrack bằng trình duyệt.');
   }
   const status = Number(res && res.status) || 0;
   const text = responseText(res);
@@ -326,7 +326,7 @@ async function adoptAccount(deplao, account, session, { remember }) {
   else if (remember === false) await state.forgetAccount(deplao, account.workspaceId);
 }
 
-/** Sign the open account out of Deplao: end the session in FinTrack, no automatic sign-in. It stays remembered. */
+/** Sign the open account out of Zagi: end the session in FinTrack, no automatic sign-in. It stays remembered. */
 async function signOut(ctx) {
   const { deplao, settings } = ctx;
   const active = await state.getActive(deplao);
@@ -341,7 +341,7 @@ async function signOut(ctx) {
   await dropActive(deplao);
 }
 
-// ─── Delegating to a Deplao assistant ────────────────────────────────────────
+// ─── Delegating to a Zagi assistant ────────────────────────────────────────
 
 /** delegate messages → the shape aiChat accepts (≤ AI_MESSAGES_MAX messages, each ≤ AI_MESSAGE_CHARS characters). */
 function cleanMessages(list) {
@@ -361,8 +361,8 @@ async function askDeplao(deplao, messages, maxTokens, { assistantId, deadline })
   const params = { messages, max_tokens: maxTokens, raw_system: true };
   if (assistantId) params.assistant_id = String(assistantId);
   // Keep ~8 s for resending to FinTrack after the assistant answers.
-  const r = await withTimeout(deplao.ai.aiChat(params), stepTimeout(deadline, C.TIMEOUTS.DEPLAO_AI, 8000), 'Trợ lý AI của Deplao');
-  // Tokens Deplao reports for this turn. FinTrack adds them to the assistant's usage shown under
+  const r = await withTimeout(deplao.ai.aiChat(params), stepTimeout(deadline, C.TIMEOUTS.DEPLAO_AI, 8000), 'Trợ lý AI của Zagi');
+  // Tokens Zagi reports for this turn. FinTrack adds them to the assistant's usage shown under
   // "Cài đặt → Trợ lý AI" (Settings → AI assistant).
   const usage = { inputTokens: tokenCount(r?.prompt_tokens), outputTokens: tokenCount(r?.completion_tokens), totalTokens: tokenCount(r?.total_tokens) };
   return { output: String(r?.result ?? ''), usage };
@@ -375,13 +375,13 @@ function addUsage(a, b) {
   return { inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens, totalTokens: a.totalTokens + b.totalTokens };
 }
 
-/** 428 delegate → call the Deplao assistant → resend with `delegated`. AI error → a readable 502 for the UI. */
+/** 428 delegate → call the Zagi assistant → resend with `delegated`. AI error → a readable 502 for the UI. */
 async function delegate(deplao, cfg, req, delegateInfo, opts) {
   const messages = cleanMessages(delegateInfo && delegateInfo.messages);
   if (!messages.length) return { status: 502, json: { error: 'FinTrack gửi yêu cầu trợ lý không hợp lệ.', code: 'bad_delegate' } };
   const maxTokens = Math.min(C.AI_MAX_TOKENS, Math.max(1, Math.floor(Number(delegateInfo.maxTokens) || 4000)));
   const assistant = req.ai && req.ai.assistant;
-  // A chosen assistant (set on the node / for the account) → send its id; Deplao's default → no id.
+  // A chosen assistant (set on the node / for the account) → send its id; Zagi's default → no id.
   const ask = { assistantId: assistant && assistant.chosen ? assistant.id : '', deadline: opts.deadline };
   const model = (assistant && assistant.model) || '';
   const resend = (output, usage) => send(deplao, cfg, {
@@ -415,7 +415,7 @@ async function delegate(deplao, cfg, req, delegateInfo, opts) {
 function aiFailure(err) {
   const timeout = isTimeoutError(err);
   const why = timeout ? 'trả lời quá lâu' : describeError(err).message;
-  return { status: 502, json: { error: `Trợ lý AI của Deplao ${timeout ? why : `lỗi: ${why}`}. Kiểm tra Tích hợp → Trợ lý AI trong Deplao rồi thử lại.`, code: 'deplao_ai' } };
+  return { status: 502, json: { error: `Trợ lý AI của Zagi ${timeout ? why : `lỗi: ${why}`}. Kiểm tra Tích hợp → Trợ lý AI trong Zagi rồi thử lại.`, code: 'deplao_ai' } };
 }
 
 // ─── Forwarding ──────────────────────────────────────────────────────────────

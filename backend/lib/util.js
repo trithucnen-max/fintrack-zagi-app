@@ -1,5 +1,5 @@
 'use strict';
-/** Small helpers with no Deplao dependency (usable in tests). */
+/** Small helpers with no Zagi dependency (usable in tests). */
 
 const crypto = require('crypto');
 
@@ -23,7 +23,7 @@ function withTimeout(promise, ms, label = 'Thao tác') {
 }
 
 /**
- * Timeout errors: the plugin's TimeoutError, or a Deplao http.fetch error (Deplao wraps a timeout as
+ * Timeout errors: the plugin's TimeoutError, or a Zagi http.fetch error (Zagi wraps a timeout as
  * UPSTREAM_ERROR "http.fetch: Quá thời gian …", Vietnamese for "timed out").
  */
 function isTimeoutError(err) {

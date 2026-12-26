@@ -1,11 +1,11 @@
 'use strict';
 /**
- * Commands for the UI (deplao.backend.call, cut off by Deplao after 30 s). Every command returns { ok: true, … } or
+ * Commands for the UI (deplao.backend.call, cut off by Zagi after 30 s). Every command returns { ok: true, … } or
  * { ok: false, error: { code, message } } and never throws, so the UI shows the exact Vietnamese message.
  *
  *  - api / apiResult: proxy from the FinTrack UI to the Worker (CONTRACTS §3.2–3.3); each call is a background job.
- *  - accounts / login / register / switchAccount / forgetAccount / logout: FinTrack accounts in Deplao (lib/accounts).
- *  - aiAssistants / setAiAssistant: which assistant answers for the open account, FinTrack's own or a Deplao one.
+ *  - accounts / login / register / switchAccount / forgetAccount / logout: FinTrack accounts in Zagi (lib/accounts).
+ *  - aiAssistants / setAiAssistant: which assistant answers for the open account, FinTrack's own or a Zagi one.
  *  - status, deploy*: entry page + Options page ("Tuỳ chọn", §3.4); job: progress of a deploy / domain background job.
  *  - domainZones / domainAttach / domainDetach / domainUse: custom domain for the Worker (lib/domain, §3.4).
  *  - shareSettings / setShareSettings: "Chia sẻ FinTrack" (Share FinTrack), public sign-up of this FinTrack as the open
@@ -102,7 +102,7 @@ async function cloudflareStatus(deplao) {
 }
 
 /**
- * FinTrack: health + account state in Deplao: linked (an account is open) | signed_out (the user signed out) |
+ * FinTrack: health + account state in Zagi: linked (an account is open) | signed_out (the user signed out) |
  * none (FinTrack has no account yet → sign-up screen) | single / multiple (no account open → sign-in screen).
  * updateAvailable = the running Worker is older than the bundled FinTrack (→ "Cập nhật FinTrack" (Update FinTrack)).
  */
@@ -144,7 +144,7 @@ const profileView = (p) => ({ id: String(p.id), name: cleanLine(p.name || p.id, 
 
 // ─── AI assistant choice ─────────────────────────────────────────────────────
 
-/** Assistants selectable for the open account: FinTrack's own (OpenAI / Gemini / DeepSeek profiles) + Deplao's. */
+/** Assistants selectable for the open account: FinTrack's own (OpenAI / Gemini / DeepSeek profiles) + Zagi's. */
 async function aiAssistants(params, ctx) {
   const { deplao } = ctx;
   const active = await state.getActive(deplao);
@@ -171,7 +171,7 @@ async function aiAssistants(params, ctx) {
 
 /**
  * { source: 'fintrack', profileId } → FinTrack's assistant (set as the default profile; FinTrack rejects a profile
- * without an API key); { source: 'deplao', id } → a Deplao assistant, empty id = Deplao's default; a disabled
+ * without an API key); { source: 'deplao', id } → a Zagi assistant, empty id = Zagi's default; a disabled
  * assistant cannot be chosen. Picked in FinTrack under "Cài đặt → Trợ lý AI" (Settings → AI assistant), stored per
  * open account; applies to chat in FinTrack and to Zalo group messages recorded into that account.
  */
@@ -191,10 +191,10 @@ async function setAiAssistant(params, ctx) {
   const id = params.id === null || params.id === undefined ? '' : String(params.id).trim();
   if (id) {
     const list = await proxy.listAssistantOptions(deplao);
-    if (list === null) throw new PluginError('UNSUPPORTED', 'Bản Deplao đang dùng chưa cho chọn trợ lý AI. Cập nhật Deplao lên bản mới nhất.');
+    if (list === null) throw new PluginError('UNSUPPORTED', 'Bản Zagi đang dùng chưa cho chọn trợ lý AI. Cập nhật Zagi lên bản mới nhất.');
     const a = list.find((x) => x.id === id);
-    if (!a) throw new PluginError('NOT_FOUND', 'Không còn trợ lý này trong Deplao. Tải lại danh sách.');
-    if (!a.enabled) throw new PluginError('VALIDATION_ERROR', `Trợ lý “${a.name}” đang tắt. Bật lại ở Tích hợp → Trợ lý AI trong Deplao.`);
+    if (!a) throw new PluginError('NOT_FOUND', 'Không còn trợ lý này trong Zagi. Tải lại danh sách.');
+    if (!a.enabled) throw new PluginError('VALIDATION_ERROR', `Trợ lý “${a.name}” đang tắt. Bật lại ở Tích hợp → Trợ lý AI trong Zagi.`);
   }
   await state.setAiChoice(deplao, active.id, { source: 'deplao', id });
   proxy.resetAssistantCache();
@@ -236,7 +236,7 @@ async function status(params, ctx) {
   const [cf, fintrack, sys, session, remembered, deployJob] = await Promise.all([
     cfP,
     ftP,
-    part(deplao.system.info(), 'Deplao', C.TIMEOUTS.SYSTEM_INFO),
+    part(deplao.system.info(), 'Zagi', C.TIMEOUTS.SYSTEM_INFO),
     settled(state.getSession(deplao, cfg.workspaceId)),
     settled(state.listAccounts(deplao)),
     settled(latestDeployJob(deplao)),
@@ -281,7 +281,7 @@ async function status(params, ctx) {
     bundle,
     deploy: cfg.deploy,
     fintrack: ft,
-    /** FinTrack account open in Deplao and the remembered accounts (no tokens). */
+    /** FinTrack account open in Zagi and the remembered accounts (no tokens). */
     account: active ? { workspaceId: active.id, email: cleanLine(active.email, 120), name: cleanLine(active.name, 80) } : null,
     accounts: (remembered.value || []).map((a) => ({ workspaceId: a.workspaceId, email: a.email, name: a.name, active: !!active && a.workspaceId === String(active.id) })),
     signedOut,
@@ -326,7 +326,7 @@ async function latestDeployJob(deplao) {
     ...stored,
     state: 'error',
     steps: (stored.steps || []).map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)),
-    error: { code: 'INTERRUPTED', message: 'Lần triển khai trước bị gián đoạn (ứng dụng hoặc Deplao khởi động lại). Bấm triển khai lại; dữ liệu và migration đã áp được giữ nguyên.' },
+    error: { code: 'INTERRUPTED', message: 'Lần triển khai trước bị gián đoạn (ứng dụng hoặc Zagi khởi động lại). Bấm triển khai lại; dữ liệu và migration đã áp được giữ nguyên.' },
   };
 }
 
@@ -348,7 +348,7 @@ async function domainZones(params, { deplao }) {
   return { zones: await domain.listZones(deplao) };
 }
 
-/** Attaches in the background (Deplao asks the user, then we wait for DNS + certificate); the UI polls with `job`. */
+/** Attaches in the background (Zagi asks the user, then we wait for DNS + certificate); the UI polls with `job`. */
 async function domainAttach(params, ctx) {
   const target = await domain.targetHostname(ctx.deplao, params);
   const job = jobs.startJob('domain', async (progress) => {

@@ -5,7 +5,7 @@
  */
 
 const PLUGIN_ID = 'io.github.trithucnen-max.fintrack';
-const PLUGIN_VERSION = '0.1.1';
+const PLUGIN_VERSION = '0.1.2';
 
 module.exports = Object.freeze({
   PLUGIN_ID,
@@ -29,19 +29,19 @@ module.exports = Object.freeze({
   /** FinTrack sessions expire after 30 days; less than 2 minutes left counts as expired. */
   SESSION_DAYS_MS: 30 * 24 * 60 * 60_000,
   SESSION_SKEW_MS: 2 * 60_000,
-  /** Header sent with every request from the UI / nodes in Deplao (CONTRACTS §2.3). */
+  /** Header sent with every request from the UI / nodes in Zagi (CONTRACTS §2.3). */
   CLIENT_HEADER: 'X-FinTrack-Client',
-  /** Which assistant answers: `deplao` (delegate to a Deplao assistant) or `fintrack` (FinTrack's own assistant). */
+  /** Which assistant answers: `deplao` (delegate to a Zagi assistant) or `fintrack` (FinTrack's own assistant). */
   AI_HEADER: 'X-FinTrack-AI',
-  /** Deplao assistant name (percent-encoded, only with `deplao`). */
+  /** Zagi assistant name (percent-encoded, only with `deplao`). */
   ASSISTANT_HEADER: 'X-FinTrack-Assistant',
   /**
-   * A resolved Deplao assistant is cached for 5 minutes; when FinTrack has no account or several (none to open
+   * A resolved Zagi assistant is cached for 5 minutes; when FinTrack has no account or several (none to open
    * automatically), ask again after 1 minute.
    */
   ASSISTANT_TTL_MS: 5 * 60_000,
   AUTO_LINK_RECHECK_MS: 60_000,
-  /** Max FinTrack accounts remembered on this Deplao (quick switch without a password). */
+  /** Max FinTrack accounts remembered on this Zagi (quick switch without a password). */
   ACCOUNTS_MAX: 20,
 
   /** Plugin replies always start with one of these markers → the plugin never processes its own replies. */
@@ -54,13 +54,13 @@ module.exports = Object.freeze({
   MAX_VOICE_SECONDS: 180,
   /** Image base64 ≤ 5 990 000 characters (~4.4 MB image) so the whole data URL fits FinTrack's limit. */
   MAX_IMAGE_BASE64: 5_990_000,
-  /** Delegating to a Deplao assistant: ≤ 100 messages of ≤ 100 000 characters, answer ≤ 60 000, max_tokens ≤ 8000. */
+  /** Delegating to a Zagi assistant: ≤ 100 messages of ≤ 100 000 characters, answer ≤ 60 000, max_tokens ≤ 8000. */
   AI_MESSAGES_MAX: 100,
   AI_MESSAGE_CHARS: 100_000,
   AI_OUTPUT_CHARS: 60_000,
   AI_MAX_TOKENS: 8000,
 
-  /** Timeouts (ms). Deplao cuts workflow nodes off after 60 s and UI commands after 30 s; keep a safety margin. */
+  /** Timeouts (ms). Zagi cuts workflow nodes off after 60 s and UI commands after 30 s; keep a safety margin. */
   NODE_BUDGET_MS: 52_000,
   COMMAND_BUDGET_MS: 25_000,
   /** Node: time reserved for the assistant's answer after downloading an image / transcribing a voice message. */
@@ -112,7 +112,7 @@ module.exports = Object.freeze({
   ERROR_REPLY_GAP_MS: 10 * 60_000,
   /** Ids of messages the plugin just sent are kept 10 minutes (skipped when they come back through the trigger). */
   SENT_TTL_MS: 10 * 60_000,
-  /** Zalo accounts on Deplao (to recognize the app's own replies) are cached for 5 minutes. */
+  /** Zalo accounts on Zagi (to recognize the app's own replies) are cached for 5 minutes. */
   OWN_ACCOUNTS_TTL_MS: 5 * 60_000,
 
   /** deplao.storage keys (CONTRACTS §3.3, docs/ARCHITECTURE.md). */

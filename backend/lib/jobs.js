@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Background jobs in the plugin process. Deplao cuts UI commands (deplao.backend.call) off after 30 s,
+ * Background jobs in the plugin process. Zagi cuts UI commands (deplao.backend.call) off after 30 s,
  * while a Cloudflare deploy / an AI assistant call can take longer → the command starts a job, waits a while,
  * and if it is not done yet returns an id for the UI to poll. Results are kept for `keepMs` (default 5 minutes)
  * after the job ends.
