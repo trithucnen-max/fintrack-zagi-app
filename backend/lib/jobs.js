@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Background jobs in the plugin process. Zagi cuts UI commands (deplao.backend.call) off after 30 s,
+ * Background jobs in the plugin process. Zagi cuts UI commands (zagi.backend.call) off after 30 s,
  * while a Cloudflare deploy / an AI assistant call can take longer → the command starts a job, waits a while,
  * and if it is not done yet returns an id for the UI to poll. Results are kept for `keepMs` (default 5 minutes)
  * after the job ends.
@@ -39,7 +39,7 @@ function prune(now = Date.now()) {
 /**
  * Runs fn(progress) in the background. progress(stepId, status, detail) updates the step list for the UI.
  * exclusive: a job of the same `kind` is already running (e.g. "Triển khai" (Deploy) pressed twice) → return that job.
- * onChange(snapshot): called on every progress change and on completion (e.g. to save it to deplao.storage).
+ * onChange(snapshot): called on every progress change and on completion (e.g. to save it to zagi.storage).
  */
 function startJob(kind, fn, { exclusive = false, onChange, keepMs = DEFAULT_KEEP_MS } = {}) {
   prune();

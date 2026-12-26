@@ -13,7 +13,7 @@ class PluginError extends Error {
   }
 }
 
-/** Guidance messages for Zagi error codes (API v1 + deplao.cloudflare). */
+/** Guidance messages for Zagi error codes (API v1 + zagi.cloudflare). */
 const DEPLAO_HINTS = {
   API_DISABLED: 'API của Zagi đang tắt. Bật ở Công cụ → Ứng dụng, API & Webhook → API.',
   FORBIDDEN_SCOPE: 'Ứng dụng chưa được cấp đủ quyền. Cài lại ứng dụng để duyệt quyền mới.',

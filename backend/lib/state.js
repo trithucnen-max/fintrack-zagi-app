@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Plugin state in deplao.storage (the plugin's own KV, stored in the Zagi workspace database on this machine). See
+ * Plugin state in zagi.storage (the plugin's own KV, stored in the Zagi workspace database on this machine). See
  * SECURITY.md for the integration secret and session tokens; the key list is in docs/ARCHITECTURE.md.
  *
  * A plain read (`get`) swallows errors → null. Every read-modify-write runs inside one lock (`lock`, not re-entrant)
@@ -13,23 +13,23 @@ const { normalizeBaseUrl, createMutex, cleanLine, isPlainObject } = require('./u
 
 const lock = createMutex();
 
-async function get(deplao, key) {
+async function get(zagi, key) {
   try {
-    return await deplao.storage.get(key);
+    return await zagi.storage.get(key);
   } catch {
     return null;
   }
 }
 
-const read = (deplao, key) => deplao.storage.get(key);
-const set = (deplao, key, value) => deplao.storage.set(key, value);
-const del = (deplao, key) => deplao.storage.delete(key);
+const read = (zagi, key) => zagi.storage.get(key);
+const set = (zagi, key, value) => zagi.storage.set(key, value);
+const del = (zagi, key) => zagi.storage.delete(key);
 
 /** Secret: the app settings value (x-secret, encrypted by Zagi) wins over the one the plugin generated on deploy. */
-async function getSecret(deplao, settings) {
+async function getSecret(zagi, settings) {
   const fromSettings = typeof settings?.integrationSecret === 'string' ? settings.integrationSecret.trim() : '';
   if (fromSettings) return { secret: fromSettings, source: 'settings' };
-  const stored = await get(deplao, KEYS.SECRET);
+  const stored = await get(zagi, KEYS.SECRET);
   return typeof stored === 'string' && stored ? { secret: stored, source: 'storage' } : { secret: '', source: 'none' };
 }
 
@@ -37,15 +37,15 @@ async function getSecret(deplao, settings) {
 const HOSTNAME_RE = /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** Custom domain attached to the Worker: { hostname, zoneName, attachedAt, verifiedAt } or null. */
-async function getDomain(deplao) {
-  const d = await get(deplao, KEYS.DOMAIN);
+async function getDomain(zagi) {
+  const d = await get(zagi, KEYS.DOMAIN);
   if (!isPlainObject(d) || typeof d.hostname !== 'string' || !HOSTNAME_RE.test(d.hostname)) return null;
   return { hostname: d.hostname, zoneName: cleanLine(d.zoneName, 253), attachedAt: Number(d.attachedAt) || 0, verifiedAt: Number(d.verifiedAt) || 0 };
 }
 
-function setDomain(deplao, domain) {
-  if (!domain) return del(deplao, KEYS.DOMAIN).catch(() => undefined);
-  return set(deplao, KEYS.DOMAIN, { hostname: domain.hostname, zoneName: domain.zoneName || '', attachedAt: Number(domain.attachedAt) || Date.now(), verifiedAt: Number(domain.verifiedAt) || 0 });
+function setDomain(zagi, domain) {
+  if (!domain) return del(zagi, KEYS.DOMAIN).catch(() => undefined);
+  return set(zagi, KEYS.DOMAIN, { hostname: domain.hostname, zoneName: domain.zoneName || '', attachedAt: Number(domain.attachedAt) || Date.now(), verifiedAt: Number(domain.verifiedAt) || 0 });
 }
 
 /**
@@ -53,8 +53,8 @@ function setDomain(deplao, domain) {
  * workers.dev of the latest deploy. `fallbackUrl` = that workers.dev URL when another URL is in use (to fall back /
  * report clearly when the URL in use does not answer). Also returns the secret and the open account.
  */
-async function getFinTrackConfig(deplao, settings) {
-  const [deploy, active, sec, domain] = await Promise.all([get(deplao, KEYS.DEPLOY), getActive(deplao), getSecret(deplao, settings), getDomain(deplao)]);
+async function getFinTrackConfig(zagi, settings) {
+  const [deploy, active, sec, domain] = await Promise.all([get(zagi, KEYS.DEPLOY), getActive(zagi), getSecret(zagi, settings), getDomain(zagi)]);
   const fromSettings = normalizeBaseUrl(settings?.fintrackUrl);
   const fromDomain = domain && domain.verifiedAt ? `https://${domain.hostname}` : '';
   const fromDeploy = normalizeBaseUrl(deploy?.url);
@@ -90,68 +90,68 @@ const accountView = (a) => ({ workspaceId: String(a.workspaceId || a.id || ''), 
 const normalizeAccounts = (raw) => raw.filter((a) => isPlainObject(a) && a.workspaceId).map((a) => ({ ...accountView(a), rememberedAt: Number(a.rememberedAt) || 0 }));
 
 /** Open account: { id, name, email, linkedAt } or null. */
-async function getActive(deplao) {
-  const w = await get(deplao, KEYS.ACTIVE_ACCOUNT);
+async function getActive(zagi) {
+  const w = await get(zagi, KEYS.ACTIVE_ACCOUNT);
   return isPlainObject(w) && w.id ? { ...w, id: String(w.id), name: cleanLine(w.name, 80), email: cleanLine(w.email || w.ownerEmail, 120) } : null;
 }
 
-function setActive(deplao, account) {
-  if (!account) return del(deplao, KEYS.ACTIVE_ACCOUNT).catch(() => undefined);
+function setActive(zagi, account) {
+  if (!account) return del(zagi, KEYS.ACTIVE_ACCOUNT).catch(() => undefined);
   const a = accountView(account);
-  return set(deplao, KEYS.ACTIVE_ACCOUNT, { id: a.workspaceId, name: a.name, email: a.email, linkedAt: Date.now() });
+  return set(zagi, KEYS.ACTIVE_ACCOUNT, { id: a.workspaceId, name: a.name, email: a.email, linkedAt: Date.now() });
 }
 
-const isSignedOut = async (deplao) => (await get(deplao, KEYS.SIGNED_OUT)) === true;
-const setSignedOut = (deplao, value) => (value ? set(deplao, KEYS.SIGNED_OUT, true) : del(deplao, KEYS.SIGNED_OUT).catch(() => undefined));
+const isSignedOut = async (zagi) => (await get(zagi, KEYS.SIGNED_OUT)) === true;
+const setSignedOut = (zagi, value) => (value ? set(zagi, KEYS.SIGNED_OUT, true) : del(zagi, KEYS.SIGNED_OUT).catch(() => undefined));
 
 /** Remembered list, strict read: call inside the lock; a failed read throws (never overwrite with an empty list). */
-async function loadAccounts(deplao) {
-  const raw = await read(deplao, KEYS.ACCOUNTS);
+async function loadAccounts(zagi) {
+  const raw = await read(zagi, KEYS.ACCOUNTS);
   return Array.isArray(raw) ? normalizeAccounts(raw) : [];
 }
 
-async function listAccounts(deplao) {
-  const raw = await get(deplao, KEYS.ACCOUNTS);
+async function listAccounts(zagi) {
+  const raw = await get(zagi, KEYS.ACCOUNTS);
   return Array.isArray(raw) ? normalizeAccounts(raw) : [];
 }
 
-function rememberAccount(deplao, account) {
+function rememberAccount(zagi, account) {
   const a = accountView(account);
   return lock(async () => {
-    const list = (await loadAccounts(deplao)).filter((x) => x.workspaceId !== a.workspaceId);
-    await set(deplao, KEYS.ACCOUNTS, [{ ...a, rememberedAt: Date.now() }, ...list].slice(0, ACCOUNTS_MAX));
+    const list = (await loadAccounts(zagi)).filter((x) => x.workspaceId !== a.workspaceId);
+    await set(zagi, KEYS.ACCOUNTS, [{ ...a, rememberedAt: Date.now() }, ...list].slice(0, ACCOUNTS_MAX));
   });
 }
 
-function forgetAccount(deplao, workspaceId) {
+function forgetAccount(zagi, workspaceId) {
   return lock(async () => {
-    const list = await loadAccounts(deplao);
-    await set(deplao, KEYS.ACCOUNTS, list.filter((x) => x.workspaceId !== String(workspaceId)));
+    const list = await loadAccounts(zagi);
+    await set(zagi, KEYS.ACCOUNTS, list.filter((x) => x.workspaceId !== String(workspaceId)));
   });
 }
 
 // ─── FinTrack sign-in sessions (per workspace) ───────────────────────────────
 
 /** { [workspaceId]: { token, expiresAt, savedAt } }; strict = a failed read throws (use inside the lock). */
-async function readSessions(deplao, strict) {
-  const raw = strict ? await read(deplao, KEYS.SESSIONS) : await get(deplao, KEYS.SESSIONS);
+async function readSessions(zagi, strict) {
+  const raw = strict ? await read(zagi, KEYS.SESSIONS) : await get(zagi, KEYS.SESSIONS);
   return isPlainObject(raw) ? { ...raw } : {};
 }
 
 /** { token, expiresAt (ms), workspaceId } or null. */
-async function getSession(deplao, workspaceId) {
+async function getSession(zagi, workspaceId) {
   if (!workspaceId) return null;
-  const s = (await readSessions(deplao, false))[String(workspaceId)];
+  const s = (await readSessions(zagi, false))[String(workspaceId)];
   if (!isPlainObject(s) || typeof s.token !== 'string' || !s.token) return null;
   return { token: s.token, expiresAt: Number(s.expiresAt) || 0, workspaceId: String(workspaceId) };
 }
 
-function setSession(deplao, { token, expiresAt, workspaceId }) {
+function setSession(zagi, { token, expiresAt, workspaceId }) {
   if (!workspaceId) return Promise.resolve();
   return lock(async () => {
-    const map = await readSessions(deplao, true);
+    const map = await readSessions(zagi, true);
     map[String(workspaceId)] = { token: String(token), expiresAt: Number(expiresAt) || 0, savedAt: Date.now() };
-    await set(deplao, KEYS.SESSIONS, map);
+    await set(zagi, KEYS.SESSIONS, map);
   });
 }
 
@@ -159,33 +159,33 @@ function setSession(deplao, { token, expiresAt, workspaceId }) {
  * Removes a workspace's session. `token`: only remove it if the stored session is exactly that token, so a slow request
  * that gets a 401 for an old token cannot remove a session that was just minted.
  */
-function clearSession(deplao, workspaceId, { token } = {}) {
+function clearSession(zagi, workspaceId, { token } = {}) {
   if (!workspaceId) return Promise.resolve();
   return lock(async () => {
-    const map = await readSessions(deplao, true);
+    const map = await readSessions(zagi, true);
     const cur = map[String(workspaceId)];
     if (!cur || (token && cur.token !== token)) return;
     delete map[String(workspaceId)];
-    await set(deplao, KEYS.SESSIONS, map);
+    await set(zagi, KEYS.SESSIONS, map);
   }).catch(() => undefined);
 }
 
 // ─── AI assistant per account ────────────────────────────────────────────────
 
 /** { source: 'deplao' | 'fintrack', id }; nothing chosen yet = Zagi's default assistant. */
-async function getAiChoice(deplao, workspaceId) {
-  const map = await get(deplao, KEYS.AI_CHOICE);
+async function getAiChoice(zagi, workspaceId) {
+  const map = await get(zagi, KEYS.AI_CHOICE);
   const c = isPlainObject(map) && workspaceId ? map[String(workspaceId)] : null;
   if (isPlainObject(c) && (c.source === 'deplao' || c.source === 'fintrack')) return { source: c.source, id: String(c.id || '') };
   return { source: 'deplao', id: '' };
 }
 
-function setAiChoice(deplao, workspaceId, choice) {
+function setAiChoice(zagi, workspaceId, choice) {
   return lock(async () => {
-    const raw = await read(deplao, KEYS.AI_CHOICE);
+    const raw = await read(zagi, KEYS.AI_CHOICE);
     const map = isPlainObject(raw) ? raw : {};
     map[String(workspaceId)] = { source: choice.source === 'fintrack' ? 'fintrack' : 'deplao', id: String(choice.id || ''), savedAt: Date.now() };
-    await set(deplao, KEYS.AI_CHOICE, map);
+    await set(zagi, KEYS.AI_CHOICE, map);
   });
 }
 
@@ -195,9 +195,9 @@ function setAiChoice(deplao, workspaceId, choice) {
  * Marks a key as processed. Returns false if the key is already there (duplicate). One storage key holds a map
  * key → timestamp; entries older than 7 days are dropped, at most SEEN_MAX entries are kept.
  */
-function markSeen(deplao, key, now = Date.now()) {
+function markSeen(zagi, key, now = Date.now()) {
   return lock(async () => {
-    const raw = await read(deplao, KEYS.SEEN);
+    const raw = await read(zagi, KEYS.SEEN);
     const map = isPlainObject(raw) ? raw : {};
     for (const [k, at] of Object.entries(map)) if (!(now - Number(at) < SEEN_TTL_MS)) delete map[k];
     if (map[key]) return false;
@@ -206,17 +206,17 @@ function markSeen(deplao, key, now = Date.now()) {
     if (keys.length > SEEN_MAX) {
       keys.sort((a, b) => map[a] - map[b]).slice(0, keys.length - SEEN_MAX).forEach((k) => delete map[k]);
     }
-    await set(deplao, KEYS.SEEN, map);
+    await set(zagi, KEYS.SEEN, map);
     return true;
   });
 }
 
-function unmarkSeen(deplao, key) {
+function unmarkSeen(zagi, key) {
   return lock(async () => {
-    const raw = await read(deplao, KEYS.SEEN);
+    const raw = await read(zagi, KEYS.SEEN);
     if (!isPlainObject(raw) || !raw[key]) return;
     delete raw[key];
-    await set(deplao, KEYS.SEEN, raw);
+    await set(zagi, KEYS.SEEN, raw);
   }).catch(() => undefined);
 }
 
@@ -245,18 +245,18 @@ const liveReplies = (raw, now) => (Array.isArray(raw) ? raw : [])
  * message), workspaceId, messageId (FinTrack assistant message holding the draft), pending }. Replies for the same
  * draft (e.g. "✅ Đã ghi" (Recorded) after "ok") merge their ids, so quoting any of them finds the draft.
  */
-function rememberReply(deplao, ref, now = Date.now()) {
+function rememberReply(zagi, ref, now = Date.now()) {
   return lock(async () => {
-    const list = liveReplies(await read(deplao, KEYS.REPLIES), now);
+    const list = liveReplies(await read(zagi, KEYS.REPLIES), now);
     const same = list.find((r) => r.messageId === String(ref.messageId || ''));
     const entry = replyView({ ...(same || {}), ...ref, ids: [...(ref.ids || []), ...(same ? same.ids : [])], at: now });
-    await set(deplao, KEYS.REPLIES, [entry, ...list.filter((r) => r !== same)].slice(0, REPLIES_MAX));
+    await set(zagi, KEYS.REPLIES, [entry, ...list.filter((r) => r !== same)].slice(0, REPLIES_MAX));
   });
 }
 
 /** Unexpired replies, newest first (read error → empty). */
-async function listReplies(deplao, now = Date.now()) {
-  return liveReplies(await get(deplao, KEYS.REPLIES), now);
+async function listReplies(zagi, now = Date.now()) {
+  return liveReplies(await get(zagi, KEYS.REPLIES), now);
 }
 
 module.exports = {

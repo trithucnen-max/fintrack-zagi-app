@@ -84,10 +84,10 @@ function rememberSent(sent) {
 }
 
 /** Zalo accounts on this Zagi: id → display name (cached 5 minutes; read error → the cached copy). */
-async function zaloAccounts(deplao) {
+async function zaloAccounts(zagi) {
   if (ownAccounts.at && Date.now() - ownAccounts.at < C.OWN_ACCOUNTS_TTL_MS) return ownAccounts.names;
   try {
-    const list = await withTimeout(deplao.accounts.listAccounts({ channel: 'zalo' }), C.TIMEOUTS.SYSTEM_INFO, 'Tài khoản Zalo');
+    const list = await withTimeout(zagi.accounts.listAccounts({ channel: 'zalo' }), C.TIMEOUTS.SYSTEM_INFO, 'Tài khoản Zalo');
     const rows = Array.isArray(list) ? list : [];
     ownAccounts.names = new Map(rows.filter((a) => a && a.channel === 'zalo').map((a) => [String(a.id), cleanLine(a.display_name, 60)]));
     ownAccounts.at = Date.now();
@@ -102,10 +102,10 @@ async function zaloAccounts(deplao) {
  * Zalo accounts in the group receives it), or a message starting with ✅ ❓ ⚠ 🎙 📝 ↩ (REPLY_MARKERS) from a Zalo
  * account on this Zagi. Other members typing those signs are processed as usual.
  */
-async function isOwnReply(deplao, msg) {
+async function isOwnReply(zagi, msg) {
   if ((msg.msgId && recentSent.has(msg.msgId)) || (msg.cliMsgId && recentSent.has(msg.cliMsgId))) return true;
   if (!looksLikeOwnReply(msg.text)) return false;
-  return msg.isSelf || (!!msg.senderId && (await zaloAccounts(deplao)).has(msg.senderId));
+  return msg.isSelf || (!!msg.senderId && (await zaloAccounts(zagi)).has(msg.senderId));
 }
 
 /** Plain text message (no photo, no voice note): recognised from the trigger alone, no type lookup needed. */
@@ -121,11 +121,11 @@ function isPlainText(msg) {
  * yet → on first use (FinTrack has exactly one account) open that account automatically, as the UI does.
  */
 async function ledgerOf(ctx) {
-  const { deplao, settings } = ctx;
-  let active = await state.getActive(deplao);
+  const { zagi, settings } = ctx;
+  let active = await state.getActive(zagi);
   if (!active) {
-    await proxy.ensureSession(deplao, state.requireDeployed(await state.getFinTrackConfig(deplao, settings)));
-    active = await state.getActive(deplao);
+    await proxy.ensureSession(zagi, state.requireDeployed(await state.getFinTrackConfig(zagi, settings)));
+    active = await state.getActive(zagi);
   }
   if (!active) throw new PluginError('NOT_CONFIGURED', 'Chưa mở tài khoản FinTrack nào: mở ứng dụng FinTrack trong Zagi để đăng nhập / tạo tài khoản.');
   return { workspaceId: active.id };
@@ -145,7 +145,7 @@ async function resolveMessage(ctx, msg) {
     if (!msg.msgId || !msg.threadId) return { kind: msg.text ? 'text' : 'other', content };
     let row;
     try {
-      row = await withTimeout(ctx.deplao.chat.getMessage({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.GET_MESSAGE, 'Đọc tin nhắn');
+      row = await withTimeout(ctx.zagi.chat.getMessage({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.GET_MESSAGE, 'Đọc tin nhắn');
     } catch {
       // Lookup failed: with text, treat it as a text message; otherwise the type is unknown (retry later).
       return { kind: msg.text ? 'text' : 'unknown', content };
@@ -160,14 +160,14 @@ async function resolveMessage(ctx, msg) {
 
 /** The message's file via Zagi (downloaded with the Zalo account's session) → { base64, mime } (empty if no file). */
 async function downloadMedia(ctx, msg, label) {
-  const media = await withTimeout(ctx.deplao.chat.downloadMessageMedia({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.DOWNLOAD_MEDIA, label);
+  const media = await withTimeout(ctx.zagi.chat.downloadMessageMedia({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.DOWNLOAD_MEDIA, label);
   return media && typeof media.base64 === 'string' ? { base64: media.base64, mime: String(media.mime || '') } : { base64: '', mime: '' };
 }
 
 /** Fallback download from the Zalo CDN (links filtered by lib/message) → { base64, mime } or null. Never throws. */
 async function fetchZaloMedia(ctx, url) {
   try {
-    const res = await ctx.deplao.http.fetch(url, { method: 'GET', headers: { Referer: 'https://chat.zalo.me/' }, timeoutMs: C.TIMEOUTS.MEDIA_FETCH, responseType: 'base64' });
+    const res = await ctx.zagi.http.fetch(url, { method: 'GET', headers: { Referer: 'https://chat.zalo.me/' }, timeoutMs: C.TIMEOUTS.MEDIA_FETCH, responseType: 'base64' });
     if (!res || res.status < 200 || res.status >= 300 || res.truncated || !res.base64) return null;
     return { base64: res.base64, mime: String((res.headers && res.headers['content-type']) || '') };
   } catch {
@@ -195,8 +195,8 @@ async function transcribeVoice(ctx, msg, content, { workspaceId, deadline, reser
   if (!audio.base64 && info.url) audio = (await fetchZaloMedia(ctx, info.url)) || audio;
   if (!audio.base64) throw new PluginError('VOICE_DOWNLOAD', `Không tải được ghi âm${downloadError ? `: ${downloadError.message}` : ''}.`);
   if (Math.floor((audio.base64.length * 3) / 4) > C.MAX_AUDIO_BYTES) throw new PluginError('VOICE_TOO_LARGE', 'Ghi âm lớn hơn 5 MB.');
-  const cfg = state.requireDeployed(await state.getFinTrackConfig(ctx.deplao, ctx.settings));
-  const client = createFinTrackClient({ fetch: ctx.deplao.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret, workspaceId });
+  const cfg = state.requireDeployed(await state.getFinTrackConfig(ctx.zagi, ctx.settings));
+  const client = createFinTrackClient({ fetch: ctx.zagi.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret, workspaceId });
   const timeout = Math.max(5000, Math.min(C.TIMEOUTS.TRANSCRIBE, deadline.remaining() - reserveMs));
   const tr = await client.transcribe({ audio: audio.base64, mime: audioMime(audio.mime, info.url) }, { timeout });
   return { text: cleanLine((tr && tr.text) || '', C.MAX_TEXT_CHARS), durationSec: info.durationSec };
@@ -297,7 +297,7 @@ function assistantErrorKind(status, code) {
 class Turn {
   constructor(nodeCfg, msg, accountId, ctx) {
     this.ctx = ctx;
-    this.deplao = ctx.deplao;
+    this.deplao = ctx.zagi;
     this.nodeCfg = nodeCfg;
     this.msg = msg;
     this.accountId = accountId;
@@ -338,7 +338,7 @@ class Turn {
   async say(text) {
     if (!this.replyOn || !text) return '';
     const base = { accountId: this.accountId, threadId: this.msg.threadId, text, ...(this.msg.isGroup ? { thread_type: 'group' } : {}) };
-    const send = (params) => withTimeout(this.deplao.chat.sendMessage(params), C.TIMEOUTS.SEND_MESSAGE, 'Gửi tin');
+    const send = (params) => withTimeout(this.zagi.chat.sendMessage(params), C.TIMEOUTS.SEND_MESSAGE, 'Gửi tin');
     try {
       let res;
       try {
@@ -557,7 +557,7 @@ async function quoteOf(ctx, msg) {
   if (msg.quote !== undefined) return msg.quote;
   if (!msg.msgId || !msg.threadId) return null;
   try {
-    const row = await withTimeout(ctx.deplao.chat.getMessage({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.GET_MESSAGE, 'Đọc tin nhắn');
+    const row = await withTimeout(ctx.zagi.chat.getMessage({ accountId: msg.accountId, threadId: msg.threadId, msgId: msg.msgId }), C.TIMEOUTS.GET_MESSAGE, 'Đọc tin nhắn');
     return quoteRef(row && row.quote);
   } catch {
     return null;
@@ -573,7 +573,7 @@ async function quoteOf(ctx, msg) {
 async function commandTarget(ctx, msg) {
   if (!chatCommand(msg.text, { quoted: true })) return null;
   const quote = await quoteOf(ctx, msg);
-  const replies = await state.listReplies(ctx.deplao);
+  const replies = await state.listReplies(ctx.zagi);
   if (quote) {
     const ref = replies.find((r) => r.threadId === msg.threadId
       && ((quote.msgId && r.ids.includes(quote.msgId)) || (quote.cliMsgId && r.ids.includes(quote.cliMsgId))));
@@ -652,7 +652,7 @@ async function runCommand(turn, { command, ref, quoted }) {
  * @param {object} nodeCfg  node config (variables already substituted by Zagi): account, mode, replyInGroup,
  *                          quoteReply, voice, images, assistantId
  * @param {object} run      { trigger, pageId, … }
- * @param {object} ctx      { deplao, settings }
+ * @param {object} ctx      { zagi, settings }
  */
 async function recordMessage(nodeCfg, run, ctx) {
   const cfg = isPlainObject(nodeCfg) ? nodeCfg : {};
@@ -662,7 +662,7 @@ async function recordMessage(nodeCfg, run, ctx) {
   const skip = (skipped, text = '') => ({ ...nodeOutput(), text, skipped });
 
   if (!msg.msgId && !msg.text) return skip('no_message');
-  if (await isOwnReply(ctx.deplao, msg)) return skip('own_reply');
+  if (await isOwnReply(ctx.zagi, msg)) return skip('own_reply');
   // “ok” / “huỷ” to an assistant reply (only a short text that is exactly such a word looks up storage / the quote).
   const target = isPlainText(msg) ? await commandTarget(ctx, msg) : null;
   // Most group messages are text without money → skip right away: no storage write, no assistant call.
@@ -673,10 +673,10 @@ async function recordMessage(nodeCfg, run, ctx) {
   inFlight.add(key);
   try {
     // Storage error → process anyway (inFlight still dedupes within this process).
-    if (!(await state.markSeen(ctx.deplao, key).catch(() => true))) return skip('duplicate');
+    if (!(await state.markSeen(ctx.zagi, key).catch(() => true))) return skip('duplicate');
     const turn = new Turn(cfg, msg, accountId, ctx);
     const { out, retry } = target ? await runCommand(turn, target) : await processMessage(turn);
-    if (retry) await state.unmarkSeen(ctx.deplao, key);
+    if (retry) await state.unmarkSeen(ctx.zagi, key);
     return out;
   } finally {
     inFlight.delete(key);

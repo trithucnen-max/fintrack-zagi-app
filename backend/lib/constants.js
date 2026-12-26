@@ -5,7 +5,7 @@
  */
 
 const PLUGIN_ID = 'io.github.trithucnen-max.fintrack';
-const PLUGIN_VERSION = '0.1.2';
+const PLUGIN_VERSION = '0.2.0';
 
 module.exports = Object.freeze({
   PLUGIN_ID,
@@ -115,7 +115,7 @@ module.exports = Object.freeze({
   /** Zalo accounts on Zagi (to recognize the app's own replies) are cached for 5 minutes. */
   OWN_ACCOUNTS_TTL_MS: 5 * 60_000,
 
-  /** deplao.storage keys (CONTRACTS §3.3, docs/ARCHITECTURE.md). */
+  /** zagi.storage keys (CONTRACTS §3.3, docs/ARCHITECTURE.md). */
   KEYS: Object.freeze({
     SECRET: 'integration.secret',
     DEPLOY: 'deploy',

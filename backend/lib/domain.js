@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Custom domain for the FinTrack Worker (CONTRACTS §1.1, §3.4) through deplao.cloudflare.zones + workers.domains.*
+ * Custom domain for the FinTrack Worker (CONTRACTS §1.1, §3.4) through zagi.cloudflare.zones + workers.domains.*
  * (older Zagi versions lack them → supported: false, and the Options page ("Tuỳ chọn") asks the user to update
  * Zagi).
  *
@@ -24,16 +24,16 @@ const { withTimeout, sleep, cleanLine } = require('./util');
 /** Subdomain: a single DNS label, e.g. "fintrack" → fintrack.<zone>. */
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-/** deplao.cloudflare if it has the domain functions (newer Zagi) → cf, otherwise null. */
-function domainsApi(deplao) {
-  const cf = getCloudflare(deplao);
+/** zagi.cloudflare if it has the domain functions (newer Zagi) → cf, otherwise null. */
+function domainsApi(zagi) {
+  const cf = getCloudflare(zagi);
   const d = cf && cf.workers && cf.workers.domains;
   if (!cf || typeof cf.zones !== 'function' || !d || typeof d.list !== 'function' || typeof d.attach !== 'function' || typeof d.detach !== 'function') return null;
   return cf;
 }
 
-function requireApi(deplao) {
-  const cf = domainsApi(deplao);
+function requireApi(zagi) {
+  const cf = domainsApi(zagi);
   if (!cf) throw new PluginError('UNSUPPORTED', 'Bản Zagi đang dùng chưa gắn được tên miền cho ứng dụng. Cập nhật Zagi lên bản mới nhất.');
   return cf;
 }
@@ -48,24 +48,24 @@ const zoneView = (z) => ({ id: cleanLine(z && z.id, 64), name: cleanLine(z && z.
 const domainView = (d) => ({ hostname: cleanLine(d && d.hostname, 253).toLowerCase(), zoneName: cleanLine(d && d.zoneName, 253).toLowerCase() });
 
 /** Active zones of the Cloudflare account (for the picker). */
-async function listZones(deplao) {
-  const cf = requireApi(deplao);
+async function listZones(zagi) {
+  const cf = requireApi(zagi);
   const zones = await withTimeout(cf.zones(), C.COMMAND_BUDGET_MS, 'Cloudflare');
   return (Array.isArray(zones) ? zones : []).map(zoneView).filter((z) => z.id && state.HOSTNAME_RE.test(z.name));
 }
 
 /** Hostnames attached to the "fintrack" Worker (Zagi caches the list for ~1 minute). */
-async function listDomains(deplao, timeoutMs = C.TIMEOUTS.CLOUDFLARE) {
-  const cf = requireApi(deplao);
+async function listDomains(zagi, timeoutMs = C.TIMEOUTS.CLOUDFLARE) {
+  const cf = requireApi(zagi);
   const list = await withTimeout(cf.workers.domains.list(C.RESOURCE_NAME), timeoutMs, 'Cloudflare');
   return (Array.isArray(list) ? list : []).map(domainView).filter((d) => state.HOSTNAME_RE.test(d.hostname));
 }
 
 /** One try of https://<hostname>/api/integration/health with the secret → { ok, version } | { ok:false, error }. */
-async function checkDomain(deplao, settings, hostname) {
-  const sec = await state.getSecret(deplao, settings);
+async function checkDomain(zagi, settings, hostname) {
+  const sec = await state.getSecret(zagi, settings);
   if (!sec.secret) return { ok: false, error: { code: 'NOT_DEPLOYED', message: 'Chưa có secret tích hợp: triển khai FinTrack trước.' } };
-  const client = createFinTrackClient({ fetch: deplao.http.fetch, baseUrl: `https://${hostname}`, secret: sec.secret, timeoutMs: C.TIMEOUTS.DOMAIN_HEALTH });
+  const client = createFinTrackClient({ fetch: zagi.http.fetch, baseUrl: `https://${hostname}`, secret: sec.secret, timeoutMs: C.TIMEOUTS.DOMAIN_HEALTH });
   try {
     const h = await client.health({ timeout: C.TIMEOUTS.DOMAIN_HEALTH });
     if (h && h.ok !== false) return { ok: true, version: cleanLine(h.version, 40) };
@@ -76,11 +76,11 @@ async function checkDomain(deplao, settings, hostname) {
 }
 
 /** Subdomain + zone (from the account) → validated hostname. */
-async function targetHostname(deplao, params) {
+async function targetHostname(zagi, params) {
   const sub = typeof params.sub === 'string' ? params.sub.trim().toLowerCase() : '';
   if (!LABEL_RE.test(sub)) throw new PluginError('VALIDATION_ERROR', 'Tên con chỉ gồm chữ thường a-z, số và dấu "-" (không đặt "-" ở đầu hoặc cuối), tối đa 63 ký tự.');
   const zoneName = typeof params.zone === 'string' ? params.zone.trim().toLowerCase() : '';
-  const zones = await listZones(deplao);
+  const zones = await listZones(zagi);
   const zone = zones.find((z) => z.name === zoneName);
   if (!zone) throw new PluginError('VALIDATION_ERROR', 'Chọn một tên miền trong tài khoản Cloudflare đã kết nối.');
   return { hostname: `${sub}.${zone.name}`, zoneName: zone.name };
@@ -91,14 +91,14 @@ async function targetHostname(deplao, params) {
  * DNS + certificate (retry every 10 seconds, up to 15 minutes) → use it as the FinTrack URL.
  */
 async function runAttach(ctx, target, progress, deps = {}) {
-  const { deplao, settings } = ctx;
-  const cf = requireApi(deplao);
+  const { zagi, settings } = ctx;
+  const cf = requireApi(zagi);
   progress('attach', 'running', `Gắn ${target.hostname}: xác nhận ở hộp thoại của Zagi`);
   const res = await cf.workers.domains.attach(C.RESOURCE_NAME, target.hostname);
   const hostname = res && typeof res.hostname === 'string' && res.hostname ? res.hostname : target.hostname;
   const zoneName = (res && res.zoneName) || target.zoneName;
   const attachedAt = Date.now();
-  await state.setDomain(deplao, { hostname, zoneName, attachedAt, verifiedAt: 0 });
+  await state.setDomain(zagi, { hostname, zoneName, attachedAt, verifiedAt: 0 });
   progress('attach', 'done', res && res.created === false ? `${hostname} đã gắn sẵn cho Worker “fintrack”` : `Đã gắn ${hostname} cho Worker “fintrack”`);
 
   progress('dns', 'running', 'Chờ Cloudflare tạo DNS và chứng chỉ (thường 1 đến 5 phút)');
@@ -107,9 +107,9 @@ async function runAttach(ctx, target, progress, deps = {}) {
   const deadline = Date.now() + (deps.waitMs ?? C.DOMAIN_WAIT_MS);
   let last = null;
   for (;;) {
-    const r = await checkDomain(deplao, settings, hostname);
+    const r = await checkDomain(zagi, settings, hostname);
     if (r.ok) {
-      await state.setDomain(deplao, { hostname, zoneName, attachedAt, verifiedAt: Date.now() });
+      await state.setDomain(zagi, { hostname, zoneName, attachedAt, verifiedAt: Date.now() });
       progress('dns', 'done', `https://${hostname} đang trả lời${r.version ? ` · FinTrack v${r.version}` : ''}. Ứng dụng đã chuyển sang địa chỉ này.`);
       return { hostname, verified: true };
     }
@@ -122,29 +122,29 @@ async function runAttach(ctx, target, progress, deps = {}) {
 }
 
 /** Detaches a hostname from the "fintrack" Worker; if it was in use, the URL goes back to workers.dev. */
-async function detach(deplao, hostnameRaw) {
-  const cf = requireApi(deplao);
+async function detach(zagi, hostnameRaw) {
+  const cf = requireApi(zagi);
   const hostname = normalizeHostname(hostnameRaw);
   const res = await withTimeout(cf.workers.domains.detach(C.RESOURCE_NAME, hostname), C.COMMAND_BUDGET_MS, 'Cloudflare');
-  const cur = await state.getDomain(deplao);
-  if (cur && cur.hostname === hostname) await state.setDomain(deplao, null);
+  const cur = await state.getDomain(zagi);
+  if (cur && cur.hostname === hostname) await state.setDomain(zagi, null);
   return { removed: !!(res && res.removed) };
 }
 
 /** Checks (and uses) a hostname attached to the Worker: if it answers, it becomes the FinTrack URL. */
-async function useDomain(deplao, settings, hostnameRaw) {
+async function useDomain(zagi, settings, hostnameRaw) {
   const hostname = normalizeHostname(hostnameRaw);
-  const attached = await listDomains(deplao, C.COMMAND_BUDGET_MS / 2);
+  const attached = await listDomains(zagi, C.COMMAND_BUDGET_MS / 2);
   const found = attached.find((d) => d.hostname === hostname);
   if (!found) throw new PluginError('NOT_FOUND', `${hostname} không còn gắn cho Worker “fintrack”. Tải lại trang.`);
-  const r = await checkDomain(deplao, settings, hostname);
-  const cur = await state.getDomain(deplao);
+  const r = await checkDomain(zagi, settings, hostname);
+  const cur = await state.getDomain(zagi);
   const attachedAt = cur && cur.hostname === hostname ? cur.attachedAt : Date.now();
   if (!r.ok) {
-    await state.setDomain(deplao, { hostname, zoneName: found.zoneName, attachedAt, verifiedAt: 0 });
+    await state.setDomain(zagi, { hostname, zoneName: found.zoneName, attachedAt, verifiedAt: 0 });
     throw new PluginError('DOMAIN_UNREACHABLE', `https://${hostname} chưa trả lời (${r.error.message}). Cloudflare có thể chưa xong DNS hoặc chứng chỉ, thử lại sau ít phút.`);
   }
-  await state.setDomain(deplao, { hostname, zoneName: found.zoneName, attachedAt, verifiedAt: Date.now() });
+  await state.setDomain(zagi, { hostname, zoneName: found.zoneName, attachedAt, verifiedAt: Date.now() });
   return { hostname, version: r.version };
 }
 

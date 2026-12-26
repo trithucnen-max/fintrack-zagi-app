@@ -4,7 +4,7 @@
  *  - REAL FinTrack (API + D1 in workerd via Miniflare, data in memory) on a localhost port, presented as if it ran at
  *    a workers.dev address (--public-url): every request to that address is routed to the localhost port;
  *  - the app folders (ui/, vendor/fintrack/app/) are served at http://127.0.0.1:4319 with a fake Deplao SDK
- *    (/__deplao/sdk.js): deplao.backend.call → the app's real backend, running in this process;
+ *    (/__zagi/sdk.js): zagi.backend.call → the app's real backend, running in this process;
  *  - a fake Deplao AI assistant (reads the Context in the prompt, parses "<number>k") and a fake Cloudflare
  *    (connected, Worker already there).
  *
@@ -166,7 +166,7 @@ let workerModifiedOn = Date.now() - 3 * 86_400_000;
 /** Attached custom domains (fake): hostname → when "Cloudflare has finished DNS + certificate" (a few seconds after attaching). */
 const customDomains = new Map();
 
-/** Fake deplao.http.fetch: the public address (--public-url) / a ready custom domain → the FinTrack Worker on localhost. */
+/** Fake zagi.http.fetch: the public address (--public-url) / a ready custom domain → the FinTrack Worker on localhost. */
 async function realFetch(url, init = {}) {
   let target = url;
   const host = new URL(url).host;
@@ -235,10 +235,10 @@ const cloudflare = {
 const env = createFakeDeplao({ fintrack: { handle: realFetch }, aiDefault: deplaoAssistant, cloudflare });
 
 if (!undeployed) {
-  await env.deplao.storage.set('integration.secret', SECRET);
+  await env.zagi.storage.set('integration.secret', SECRET);
   // Deployed with the bundle this preview serves (same build), so the Options page shows an up-to-date Worker.
   const bundle = readBundleInfo(pluginRoot);
-  await env.deplao.storage.set('deploy', { workerName: 'fintrack', url: PUBLIC_URL, deployedAt: workerModifiedOn, fintrackVersion: bundle.version || '0.1.0', build: bundle.build || '' });
+  await env.zagi.storage.set('deploy', { workerName: 'fintrack', url: PUBLIC_URL, deployedAt: workerModifiedOn, fintrackVersion: bundle.version || '0.1.0', build: bundle.build || '' });
 }
 // As in a real install: the secret and address are saved by the deploy, the app settings stay empty.
 const ctx = { deplao: env.deplao, settings: {} };
@@ -261,14 +261,14 @@ if (demo) {
 
 // ── Fake Deplao SDK for the browser ──────────────────────────────────────────
 const SDK = `(function () {
-  if (window.deplao) return;
+  if (window.zagi) return;
   var PUBLIC_URL = ${JSON.stringify(PUBLIC_URL)}, API_URL = ${JSON.stringify(apiUrl)};
   function post(body) {
     return fetch('/__mock/backend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); });
   }
   var ok = function () { return Promise.resolve({ ok: true }); };
-  window.deplao = {
+  window.zagi = {
     __sdk: true,
     backend: { call: function (name, params) { return post({ name: name, params: params || {} }); } },
     ready: function (cb) { setTimeout(function () { cb({ pluginId: 'io.github.trithucnen-max.fintrack', kind: 'page', context: null, theme: { mode: 'light', vars: {} }, settings: {} }); }, 0); return function () {}; },
@@ -340,7 +340,7 @@ const site = http.createServer(async (req, res) => {
     sendJson(res, typeof fn === 'function' ? await fn(params || {}, ctx) : { ok: false, error: { code: 'NOT_FOUND', message: `No such command: ${name}` } });
     return;
   }
-  if (url.pathname === '/__deplao/sdk.js') {
+  if (url.pathname === '/__zagi/sdk.js') {
     res.writeHead(200, { 'content-type': MIME['.js'] });
     res.end(SDK);
     return;

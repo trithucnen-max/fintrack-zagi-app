@@ -2,7 +2,7 @@
 /**
  * Custom domain for the FinTrack Worker (CONTRACTS §1.1, §3.4): pick a subdomain + a zone of the Cloudflare account, Deplao
  * attaches it (after its own confirmation dialog), the plugin waits for DNS + certificate before using it as the URL;
- * detached / removed elsewhere / not answering → back to workers.dev; old Deplao → asks to update. deplao.cloudflare is a fake.
+ * detached / removed elsewhere / not answering → back to workers.dev; old Deplao → asks to update. zagi.cloudflare is a fake.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,7 +31,7 @@ test.after(() => fs.rmSync(pluginDir, { recursive: true, force: true }));
 
 const HOST = 'fintrack.example.com';
 
-/** Fake deplao.cloudflare with custom domains (new Deplao); withDomains:false = old Deplao (no zones / workers.domains). */
+/** Fake zagi.cloudflare with custom domains (new Deplao); withDomains:false = old Deplao (no zones / workers.domains). */
 function fakeCloudflare({ withDomains = true, attached = [], declined = false } = {}) {
   const calls = [];
   const domains = [...attached];

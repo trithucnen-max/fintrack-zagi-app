@@ -48,7 +48,7 @@ const fastHealth = async (client) => client.health();
 
 async function deploy(cf, opts = {}, envOpts = {}) {
   const env = createFakeDeplao({ cloudflare: cf.api, fintrack: createFakeFinTrack({ anySecret: true }), ...envOpts });
-  if (envOpts.storedSecret) await env.deplao.storage.set('integration.secret', envOpts.storedSecret);
+  if (envOpts.storedSecret) await env.zagi.storage.set('integration.secret', envOpts.storedSecret);
   const steps = [];
   const progress = (id, status, detail) => steps.push([id, status, detail]);
   let result;
@@ -71,8 +71,8 @@ test('fresh deploy: D1 → migrations → Worker with DB/AI bindings + secret; s
   const secret = input.secrets.DEPLAO_INTEGRATION_SECRET;
   assert.match(secret, /^[A-Za-z0-9_-]{43,}$/, 'random secret, ≥ 32 bytes base64url');
   assert.deepEqual({ ...input, secrets: undefined }, { name: 'fintrack', bundleDir: 'vendor/fintrack', bindings: { d1: { DB: 'fintrack' }, ai: 'AI' }, secrets: undefined, workersDev: true });
-  assert.equal(await env.deplao.storage.get('integration.secret'), secret);
-  const saved = await env.deplao.storage.get('deploy');
+  assert.equal(await env.zagi.storage.get('integration.secret'), secret);
+  const saved = await env.zagi.storage.get('deploy');
   assert.equal(saved.url, 'https://fintrack.acme.workers.dev');
   assert.equal(saved.fintrackVersion, '0.1.0');
   assert.deepEqual(saved.migrations, { applied: ['001_initial.sql'], skippedCount: 0 });
@@ -96,7 +96,7 @@ test('existing Worker, confirmed: keeps D1, applies only new migrations, reuses 
   assert.equal(result.updatedExisting, true);
   assert.match(steps.find((s) => s[0] === 'd1' && s[1] === 'done')[2], /giữ nguyên dữ liệu/);
   assert.match(steps.find((s) => s[0] === 'migrate' && s[1] === 'done')[2], /Áp 1 migration mới \(1 đã có\)/);
-  assert.equal(await env.deplao.storage.get('integration.secret'), SECRET);
+  assert.equal(await env.zagi.storage.get('integration.secret'), SECRET);
 });
 
 test('rotate creates a new secret; a secret from Settings is used and not saved to storage', async () => {
@@ -108,7 +108,7 @@ test('rotate creates a new secret; a secret from Settings is used and not saved 
   const cf2 = fakeCloudflare();
   const r2 = await deploy(cf2, {}, { settings: { integrationSecret: manual } });
   assert.equal(cf2.calls[4][1].secrets.DEPLAO_INTEGRATION_SECRET, manual);
-  assert.equal(await r2.env.deplao.storage.get('integration.secret'), null);
+  assert.equal(await r2.env.zagi.storage.get('integration.secret'), null);
   assert.equal(r1.error, undefined);
 });
 
@@ -116,8 +116,8 @@ test('Worker deploy rejected → the new secret is not saved', async () => {
   const cf = fakeCloudflare({ deployFails: true });
   const { env, error } = await deploy(cf);
   assert.equal(error.code, 'CF_API');
-  assert.equal(await env.deplao.storage.get('integration.secret'), null);
-  assert.equal(await env.deplao.storage.get('deploy'), null);
+  assert.equal(await env.zagi.storage.get('integration.secret'), null);
+  assert.equal(await env.zagi.storage.get('deploy'), null);
 });
 
 test('errors before deploying: not connected, missing permission, old Deplao, missing bundle', async () => {
@@ -127,8 +127,8 @@ test('errors before deploying: not connected, missing permission, old Deplao, mi
   assert.match(perm.error.message, /Account · D1 · Edit/);
 
   const old = createFakeDeplao({});
-  // Old SDK: deplao.cloudflare is a Proxy that returns a function for any name, so d1.ensure does not exist.
-  old.deplao.cloudflare = new Proxy({}, { get: () => () => Promise.resolve(null) });
+  // Old SDK: zagi.cloudflare is a Proxy that returns a function for any name, so d1.ensure does not exist.
+  old.zagi.cloudflare = new Proxy({}, { get: () => () => Promise.resolve(null) });
   await assert.rejects(runDeploy({ deplao: old.deplao, settings: {} }, {}, () => {}), (e) => e.code === 'CF_UNSUPPORTED');
 
   const prev = process.env.DEPLAO_PLUGIN_DIR;

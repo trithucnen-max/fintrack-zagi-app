@@ -83,7 +83,7 @@ test('no account open: signed_out without calling FinTrack (no automatic sign-in
   assert.match(res.message, /Đăng nhập tài khoản quản trị/);
   assert.equal((await env.call('setShareSettings', { registrationOpen: true })).error.code, 'NOT_SIGNED_IN');
   assert.equal(env.fintrack.state.requests.length, 0);
-  assert.equal(await env.deplao.storage.get('workspace'), null, 'no account was opened');
+  assert.equal(await env.zagi.storage.get('workspace'), null, 'no account was opened');
 });
 
 test('session of a non-remembered account expired: signed_out, the account stays open', async () => {

@@ -85,7 +85,7 @@ test('status: not-ready reasons (not deployed, missing app/); with several FinTr
   assert.deepEqual(st3.account, { workspaceId: 'ws2', email: 'binh@example.com', name: 'Bình' });
   assert.equal(st3.session.active, true);
   assert.equal(st3.session.token, undefined, 'does not return the token');
-  assert.ok(!JSON.stringify(st3).includes((await many.deplao.storage.get('sessions')).ws2.token), 'does not leak the token');
+  assert.ok(!JSON.stringify(st3).includes((await many.zagi.storage.get('sessions')).ws2.token), 'does not leak the token');
   const down = await setup({});
   down.fintrack.state.down = true;
   assert.equal((await down.call('status')).reason, 'unreachable');
@@ -116,7 +116,7 @@ test('FinTrack accounts: create in Deplao (separate workspace), remember, quick 
   // Disabled account → cannot be opened, clear error.
   env.fintrack.state.disabled.add('ws2');
   await env.call('logout', {});
-  await env.deplao.storage.set('sessions', {});
+  await env.zagi.storage.set('sessions', {});
   const locked = await env.call('switchAccount', { workspaceId: 'ws2' });
   assert.equal(locked.ok, false);
   assert.match(locked.error.message, /khoá/);
@@ -170,12 +170,12 @@ test('deploy command: runs in the background, deployStatus reads it back; an int
   const r = await env.call('deployStart', {});
   const j = await waitJob(env.call, r.job);
   assert.equal(j.state, 'error');
-  assert.equal(j.error.code, 'CF_UNSUPPORTED', 'the fake has no deplao.cloudflare');
+  assert.equal(j.error.code, 'CF_UNSUPPORTED', 'the fake has no zagi.cloudflare');
   await new Promise((res) => setTimeout(res, 20));
   assert.equal((await env.call('deployStatus')).job.id, r.job.id);
-  const stored = await env.deplao.storage.get('deploy.job');
+  const stored = await env.zagi.storage.get('deploy.job');
   jobs._reset();
-  await env.deplao.storage.set('deploy.job', { ...stored, state: 'running', error: null, steps: [{ id: 'worker', status: 'running' }] });
+  await env.zagi.storage.set('deploy.job', { ...stored, state: 'running', error: null, steps: [{ id: 'worker', status: 'running' }] });
   const st = await env.call('deployStatus');
   assert.equal(st.job.error.code, 'INTERRUPTED');
 });
@@ -203,13 +203,13 @@ test('status: same version but the shipped bundle differs from the deployed one 
   assert.equal(before.fintrack.health.version, '0.1.0');
   assert.equal(before.fintrack.updateAvailable, true, 'a deploy without a recorded fingerprint = old bundle');
   assert.equal(before.ready, true, 'still opens FinTrack, only suggests an update');
-  const deployed = await env.deplao.storage.get('deploy');
-  await env.deplao.storage.set('deploy', { ...deployed, build: 'cd'.repeat(8) });
+  const deployed = await env.zagi.storage.get('deploy');
+  await env.zagi.storage.set('deploy', { ...deployed, build: 'cd'.repeat(8) });
   assert.equal((await env.call('status', { quick: true })).fintrack.updateAvailable, true, 'different bundle');
-  await env.deplao.storage.set('deploy', { ...deployed, build: 'ab'.repeat(8) });
+  await env.zagi.storage.set('deploy', { ...deployed, build: 'ab'.repeat(8) });
   assert.equal((await env.call('status', { quick: true })).fintrack.updateAvailable, false, 'matches the shipped bundle');
   // A URL typed into Settings may point to another FinTrack: fingerprints are not compared.
-  await env.deplao.storage.set('deploy', deployed);
+  await env.zagi.storage.set('deploy', deployed);
   const manual = await commands.status({ quick: true }, { deplao: env.deplao, settings: { fintrackUrl: BASE_URL } });
   assert.equal(manual.fintrack.updateAvailable, false);
   // A Worker newer than the bundled FinTrack (deployed by a newer app elsewhere) is never offered a downgrade.

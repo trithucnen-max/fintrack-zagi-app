@@ -50,8 +50,8 @@ test('draft (default): FinTrack assistant (one conversation per group, delegatin
   // Drafts live in FinTrack (Tổng quan → Chờ xác nhận); the plugin only remembers reply message ↔ draft.
   const [messageId] = [...env.fintrack.state.drafts.keys()];
   assert.equal(env.fintrack.state.drafts.get(messageId).status, 'pending');
-  assert.equal(await env.deplao.storage.get('drafts'), null);
-  const [ref] = await env.deplao.storage.get('replies');
+  assert.equal(await env.zagi.storage.get('drafts'), null);
+  const [ref] = await env.zagi.storage.get('replies');
   assert.deepEqual({ ...ref, at: 0 }, { ids: ['sent1', 'cli1'], threadId: 'g1', senderId: 'u2', workspaceId: 'ws1', messageId, pending: true, at: 0 });
   assert.deepEqual(env.sent[0], { accountId: 'acc1', threadId: 'g1', text: out.reply, thread_type: 'group', quote_msg_id: 'm100' });
 });
@@ -105,7 +105,7 @@ test('autoEligible: assistant unsure about a field, or income / expense without 
 test('auto: commit error (missing wallet on the FinTrack side) → kept as a draft with the error', async () => {
   const env = await setup({ aiAnswers: [answerJson([lunch])] });
   const orig = env.fintrack.handle;
-  env.deplao.http.fetch = async (url, init) => {
+  env.zagi.http.fetch = async (url, init) => {
     if (url.endsWith('/api/assistant/commit')) return { status: 400, headers: {}, text: JSON.stringify({ error: 'Danh mục không còn' }) };
     return orig(url, init);
   };
@@ -133,7 +133,7 @@ test('no amount → no FinTrack / AI call, nothing written to storage', async ()
   assert.equal(out.text, 'ok cảm ơn cả nhà');
   assert.equal(env.chats().length, 0);
   assert.equal(env.calls.filter((c) => c.op === 'aiChat').length, 0);
-  assert.equal(await env.deplao.storage.get('seen'), null, 'filtered before being marked as processed');
+  assert.equal(await env.zagi.storage.get('seen'), null, 'filtered before being marked as processed');
 });
 
 test('dedupe per Zalo message, persisted in storage (survives a restart)', async () => {
@@ -142,7 +142,7 @@ test('dedupe per Zalo message, persisted in storage (survives a restart)', async
   assert.equal((await env.run(textTrigger())).skipped, 'duplicate');
   reset(); // process restart: memory is empty but storage is kept
   assert.equal((await env.run(textTrigger())).skipped, 'duplicate');
-  const seen = await env.deplao.storage.get('seen');
+  const seen = await env.zagi.storage.get('seen');
   assert.ok(seen['zalo:g1:m100'] > 0);
   assert.equal(env.chats().length, 2, 'only one round (428 + resend)');
 });
@@ -335,16 +335,16 @@ test('assistant errors: no API key (400) / quota used up (429) → matching mess
   assert.match(noKey.reply, /^⚠️ Trợ lý AI của sổ chưa sẵn sàng/);
   _internal.reset(); // errors are reported at most once / 10 minutes / group
   const orig = env.fintrack.handle;
-  env.deplao.http.fetch = async (url, init) => (url.endsWith('/api/assistant/chat')
+  env.zagi.http.fetch = async (url, init) => (url.endsWith('/api/assistant/chat')
     ? { status: 429, headers: {}, text: JSON.stringify({ error: 'Đã đạt giới hạn lượt AI hôm nay.' }) }
     : orig(url, init));
   const limit = await env.run(textTrigger({ msgId: 'e2' }));
   assert.equal(limit.skipped, 'ai_error');
   assert.match(limit.reply, /hết lượt/);
-  assert.equal((await env.deplao.storage.get('seen'))['zalo:g1:e2'], undefined, 'temporary error → mark removed');
+  assert.equal((await env.zagi.storage.get('seen'))['zalo:g1:e2'], undefined, 'temporary error → mark removed');
 
   const bad = await setup({});
-  await bad.deplao.storage.set('integration.secret', 'secret-sai-'.padEnd(40, 'x'));
+  await bad.zagi.storage.set('integration.secret', 'secret-sai-'.padEnd(40, 'x'));
   assert.equal((await bad.run(textTrigger({ msgId: 'e3' }))).skipped, 'not_configured');
   assert.equal(bad.sent.length, 0);
 });
@@ -352,7 +352,7 @@ test('assistant errors: no API key (400) / quota used up (429) → matching mess
 test('auto: network error on commit → item stays pending, items carry the error', async () => {
   const env = await setup({ aiAnswers: [answerJson([lunch])] });
   const orig = env.fintrack.handle;
-  env.deplao.http.fetch = async (url, init) => {
+  env.zagi.http.fetch = async (url, init) => {
     if (url.endsWith('/api/assistant/commit')) throw Object.assign(new Error('http.fetch: connect ECONNRESET'), { code: 'UPSTREAM_ERROR' });
     return orig(url, init);
   };
@@ -396,7 +396,7 @@ test('“ok” replying to the draft message → FinTrack records it; “huỷ�
   const confirm = env.fintrack.state.requests.filter((r) => r.path === `/api/assistant/drafts/${messageId}/confirm`);
   assert.equal(confirm.length, 1);
   // The “✅ Đã ghi” message (sent2) also points to the draft: replying “huỷ” to it → reverses the transaction.
-  const [ref] = await env.deplao.storage.get('replies');
+  const [ref] = await env.zagi.storage.get('replies');
   assert.deepEqual(ref.ids, ['sent2', 'cli2', 'sent1', 'cli1']);
   const cancel = await env.run(replyTo(env, 'sent2', 'huỷ'));
   assert.equal(cancel.reply, '↩️ Đã huỷ: chi 50.000đ (Ăn trưa)');
@@ -427,8 +427,8 @@ test('“ok” without a quote: applies to the latest pending draft of the same 
   assert.equal((await env.run(textTrigger({ content: 'ok', msgId: 'm204' }))).skipped, 'no_amount');
   assert.equal((await env.run(textTrigger({ content: 'huỷ', msgId: 'm205' }))).reply, '↩️ Đã huỷ: chi 50.000đ (Ăn trưa)');
   // After 30 minutes → no longer applies.
-  const replies = await env.deplao.storage.get('replies');
-  await env.deplao.storage.set('replies', replies.map((r) => ({ ...r, at: Date.now() - 31 * 60_000 })));
+  const replies = await env.zagi.storage.get('replies');
+  await env.zagi.storage.set('replies', replies.map((r) => ({ ...r, at: Date.now() - 31 * 60_000 })));
   assert.equal((await env.run(textTrigger({ content: 'huỷ', msgId: 'm206' }))).skipped, 'no_amount');
 });
 

@@ -45,7 +45,7 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-const INCLUDE = ['deplao-plugin.json', 'icon.svg', 'README.md', 'LICENSE', 'SECURITY.md', 'CHANGELOG.md', 'backend', 'ui', 'vendor/fintrack', 'vendor/fintrack.vendor.json'];
+const INCLUDE = ['zagi-plugin.json', 'icon.svg', 'README.md', 'LICENSE', 'SECURITY.md', 'CHANGELOG.md', 'backend', 'ui', 'vendor/fintrack', 'vendor/fintrack.vendor.json'];
 const OPTIONAL = new Set(['vendor/fintrack', 'vendor/fintrack.vendor.json']);
 const JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', '.git', 'node_modules']);
 
@@ -60,7 +60,7 @@ let manifest;
 try {
   manifest = readManifestFile(root);
 } catch (err) {
-  fail(`deplao-plugin.json: ${err.message}`);
+  fail(`zagi-plugin.json: ${err.message}`);
 }
 const mc = checkManifest(manifest, { dir: root, contract: true });
 for (const w of mc.warnings) console.warn(`! ${w}`);

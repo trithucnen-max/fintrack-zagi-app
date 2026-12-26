@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Commands for the UI (deplao.backend.call, cut off by Zagi after 30 s). Every command returns { ok: true, … } or
+ * Commands for the UI (zagi.backend.call, cut off by Zagi after 30 s). Every command returns { ok: true, … } or
  * { ok: false, error: { code, message } } and never throws, so the UI shows the exact Vietnamese message.
  *
  *  - api / apiResult: proxy from the FinTrack UI to the Worker (CONTRACTS §3.2–3.3); each call is a background job.
@@ -72,8 +72,8 @@ async function apiResult(params) {
 
 // ─── Status (entry page + Options page) ──────────────────────────────────────
 
-async function cloudflareStatus(deplao) {
-  const cf = getCloudflare(deplao);
+async function cloudflareStatus(zagi) {
+  const cf = getCloudflare(zagi);
   if (!cf) return { supported: false };
   const st = await withTimeout(cf.status(), C.TIMEOUTS.CLOUDFLARE, 'Cloudflare');
   const out = {
@@ -92,9 +92,9 @@ async function cloudflareStatus(deplao) {
     if (w.error) out.workerError = w.error;
   }
   // Custom domains: list = null when not read (no Worker yet / error), so no hostname is taken as removed.
-  out.domains = { supported: !!domain.domainsApi(deplao), list: null };
+  out.domains = { supported: !!domain.domainsApi(zagi), list: null };
   if (out.domains.supported && out.worker && out.worker.exists) {
-    const d = await settled(domain.listDomains(deplao));
+    const d = await settled(domain.listDomains(zagi));
     if (d.error) out.domains.error = d.error;
     else out.domains.list = d.value;
   }
@@ -106,11 +106,11 @@ async function cloudflareStatus(deplao) {
  * none (FinTrack has no account yet → sign-up screen) | single / multiple (no account open → sign-in screen).
  * updateAvailable = the running Worker is older than the bundled FinTrack (→ "Cập nhật FinTrack" (Update FinTrack)).
  */
-async function fintrackStatus(deplao, cfg, { fallbackUrl = '', signedOut = false, bundleVersion = '' } = {}) {
+async function fintrackStatus(zagi, cfg, { fallbackUrl = '', signedOut = false, bundleVersion = '' } = {}) {
   const url = cfg.baseUrl || normalizeBaseUrl(fallbackUrl);
   const out = { url, urlSource: cfg.baseUrl ? cfg.urlSource : url ? 'cloudflare' : 'none', hasSecret: !!cfg.secret, secretSource: cfg.secretSource, health: null, workspaceState: '', workspaceCount: null };
   if (!url || !cfg.secret) return out;
-  const client = createFinTrackClient({ fetch: deplao.http.fetch, baseUrl: url, secret: cfg.secret });
+  const client = createFinTrackClient({ fetch: zagi.http.fetch, baseUrl: url, secret: cfg.secret });
   const h = await settled(client.health());
   if (h.value) {
     out.health = { ok: h.value.ok !== false, version: cleanLine(h.value.version, 40), speech: h.value.speechAvailable !== false };
@@ -146,12 +146,12 @@ const profileView = (p) => ({ id: String(p.id), name: cleanLine(p.name || p.id, 
 
 /** Assistants selectable for the open account: FinTrack's own (OpenAI / Gemini / DeepSeek profiles) + Zagi's. */
 async function aiAssistants(params, ctx) {
-  const { deplao } = ctx;
-  const active = await state.getActive(deplao);
+  const { zagi } = ctx;
+  const active = await state.getActive(zagi);
   const [list, def, choice, body] = await Promise.all([
-    proxy.listAssistantOptions(deplao),
-    settled(withTimeout(deplao.ai.getDefaultAiAssistant(), C.TIMEOUTS.AI_LIST, 'Trợ lý AI')),
-    state.getAiChoice(deplao, active ? active.id : ''),
+    proxy.listAssistantOptions(zagi),
+    settled(withTimeout(zagi.ai.getDefaultAiAssistant(), C.TIMEOUTS.AI_LIST, 'Trợ lý AI')),
+    state.getAiChoice(zagi, active ? active.id : ''),
     active ? fintrackAssistantSettings(ctx) : Promise.resolve(null),
   ]);
   const d = def.value && def.value.id ? def.value : null;
@@ -176,29 +176,29 @@ async function aiAssistants(params, ctx) {
  * open account; applies to chat in FinTrack and to Zalo group messages recorded into that account.
  */
 async function setAiAssistant(params, ctx) {
-  const { deplao } = ctx;
-  const active = await state.getActive(deplao);
+  const { zagi } = ctx;
+  const active = await state.getActive(zagi);
   if (!active) throw new PluginError('NOT_CONFIGURED', 'Mở FinTrack và đăng nhập trước khi chọn trợ lý.');
   if (params.source === 'fintrack') {
     const profileId = typeof params.profileId === 'string' ? params.profileId.trim() : '';
     if (!profileId || profileId.length > 200) throw new PluginError('VALIDATION_ERROR', 'Chọn một trợ lý của FinTrack.');
     const r = await proxy.forward(ctx, { method: 'POST', path: `/assistant/profiles/${encodeURIComponent(profileId)}/default`, body: {} }, { timeoutMs: C.TIMEOUTS.SETTINGS });
     if (r.status >= 400) throw new PluginError(r.status === 404 ? 'NOT_FOUND' : 'VALIDATION_ERROR', bodyError(r.body) || `FinTrack trả ${r.status}`);
-    await state.setAiChoice(deplao, active.id, { source: 'fintrack', id: profileId });
+    await state.setAiChoice(zagi, active.id, { source: 'fintrack', id: profileId });
     const b = isPlainObject(r.body) ? r.body : {};
     return { choice: { source: 'fintrack', id: profileId }, assistant: { source: 'fintrack', id: profileId, name: cleanLine(b.name, 80), model: cleanLine(b.model, 100) } };
   }
   const id = params.id === null || params.id === undefined ? '' : String(params.id).trim();
   if (id) {
-    const list = await proxy.listAssistantOptions(deplao);
+    const list = await proxy.listAssistantOptions(zagi);
     if (list === null) throw new PluginError('UNSUPPORTED', 'Bản Zagi đang dùng chưa cho chọn trợ lý AI. Cập nhật Zagi lên bản mới nhất.');
     const a = list.find((x) => x.id === id);
     if (!a) throw new PluginError('NOT_FOUND', 'Không còn trợ lý này trong Zagi. Tải lại danh sách.');
     if (!a.enabled) throw new PluginError('VALIDATION_ERROR', `Trợ lý “${a.name}” đang tắt. Bật lại ở Tích hợp → Trợ lý AI trong Zagi.`);
   }
-  await state.setAiChoice(deplao, active.id, { source: 'deplao', id });
+  await state.setAiChoice(zagi, active.id, { source: 'deplao', id });
   proxy.resetAssistantCache();
-  const now = await proxy.deplaoAssistant(deplao, id);
+  const now = await proxy.deplaoAssistant(zagi, id);
   return { choice: { source: 'deplao', id }, assistant: now ? { source: 'deplao', id: now.id, name: now.name, model: now.model, chosen: now.chosen } : null };
 }
 
@@ -220,26 +220,26 @@ function staleDeploy(bundle, cfg) {
  * ~25 s (UI commands are cut off after 30 s).
  */
 async function status(params, ctx) {
-  const { deplao, settings } = ctx;
+  const { zagi, settings } = ctx;
   const deadline = createDeadline(C.COMMAND_BUDGET_MS);
   const part = (p, label, cap = C.COMMAND_BUDGET_MS) => settled(withTimeout(p, Math.max(1000, Math.min(cap, deadline.remaining() - 1000)), label));
   const skip = Promise.resolve({ value: null });
   const quick = params.quick === true; // entry page: skip the Cloudflare part when a URL is already known
-  const [cfg, signedOut] = await Promise.all([state.getFinTrackConfig(deplao, settings), state.isSignedOut(deplao)]);
+  const [cfg, signedOut] = await Promise.all([state.getFinTrackConfig(zagi, settings), state.isSignedOut(zagi)]);
   const bundle = readBundleInfo();
   const ftOpts = { signedOut, bundleVersion: bundle.version || '' };
-  const cfP = quick && cfg.baseUrl ? skip : part(cloudflareStatus(deplao), 'Cloudflare');
+  const cfP = quick && cfg.baseUrl ? skip : part(cloudflareStatus(zagi), 'Cloudflare');
   // No saved URL: try the Worker on Cloudflare (deployed earlier / from another machine).
   const ftP = cfg.baseUrl
-    ? part(fintrackStatus(deplao, cfg, ftOpts), 'FinTrack')
-    : cfP.then((cf) => part(fintrackStatus(deplao, cfg, { ...ftOpts, fallbackUrl: cfg.secret ? cf.value?.worker?.url || workersDevUrl(cf.value?.workersSubdomain) : '' }), 'FinTrack'));
+    ? part(fintrackStatus(zagi, cfg, ftOpts), 'FinTrack')
+    : cfP.then((cf) => part(fintrackStatus(zagi, cfg, { ...ftOpts, fallbackUrl: cfg.secret ? cf.value?.worker?.url || workersDevUrl(cf.value?.workersSubdomain) : '' }), 'FinTrack'));
   const [cf, fintrack, sys, session, remembered, deployJob] = await Promise.all([
     cfP,
     ftP,
-    part(deplao.system.info(), 'Zagi', C.TIMEOUTS.SYSTEM_INFO),
-    settled(state.getSession(deplao, cfg.workspaceId)),
-    settled(state.listAccounts(deplao)),
-    settled(latestDeployJob(deplao)),
+    part(zagi.system.info(), 'Zagi', C.TIMEOUTS.SYSTEM_INFO),
+    settled(state.getSession(zagi, cfg.workspaceId)),
+    settled(state.listAccounts(zagi)),
+    settled(latestDeployJob(zagi)),
   ]);
   let ft = fintrack.value || { error: fintrack.error };
   // Custom domain no longer attached to the Worker (removed on Cloudflare / from another machine) → drop it. In use but
@@ -248,15 +248,15 @@ async function status(params, ctx) {
   let dom = cfg.domain;
   const listed = cf.value && cf.value.domains && Array.isArray(cf.value.domains.list) ? cf.value.domains.list : null;
   if (dom && listed && !listed.some((d) => d.hostname === dom.hostname)) {
-    await state.setDomain(deplao, null);
+    await state.setDomain(zagi, null);
     dom = null;
   }
   if (cfg.urlSource === 'domain' && !(ft.health && ft.health.ok) && cfg.fallbackUrl) {
-    const again = await part(fintrackStatus(deplao, { ...cfg, baseUrl: cfg.fallbackUrl, urlSource: 'deploy' }, ftOpts), 'FinTrack');
+    const again = await part(fintrackStatus(zagi, { ...cfg, baseUrl: cfg.fallbackUrl, urlSource: 'deploy' }, ftOpts), 'FinTrack');
     if (again.value && again.value.health && again.value.health.ok) {
       if (dom) {
         dom = { ...dom, verifiedAt: 0 };
-        await state.setDomain(deplao, dom);
+        await state.setDomain(zagi, dom);
       }
       ft = { ...again.value, domainDown: cfg.domain.hostname };
     }
@@ -295,8 +295,8 @@ async function status(params, ctx) {
 
 // ─── Deploy ──────────────────────────────────────────────────────────────────
 
-async function deployCheck(params, { deplao }) {
-  const pre = await precheck(deplao);
+async function deployCheck(params, { zagi }) {
+  const pre = await precheck(zagi);
   return { accountName: pre.status.accountName || '', workersSubdomain: pre.status.workersSubdomain || '', worker: pre.worker, bundle: pre.bundle };
 }
 
@@ -305,7 +305,7 @@ const persistLock = createMutex();
 /** Deploy runs in the background, one at a time; progress is saved to storage so a reopened page still shows it. */
 async function deployStart(params, ctx) {
   const opts = { confirmOverwrite: params.confirmOverwrite === true, rotateSecret: params.rotateSecret === true };
-  const persist = (snap) => persistLock(() => state.set(ctx.deplao, C.KEYS.DEPLOY_JOB, snap)).catch(() => undefined);
+  const persist = (snap) => persistLock(() => state.set(ctx.zagi, C.KEYS.DEPLOY_JOB, snap)).catch(() => undefined);
   const job = jobs.startJob('deploy', async (progress) => {
     const result = await runDeploy(ctx, opts, progress);
     // The secret / Worker may have changed: re-read the assistant, re-check accounts. Saved sessions stay usable (they
@@ -316,10 +316,10 @@ async function deployStart(params, ctx) {
   return { job };
 }
 
-async function latestDeployJob(deplao) {
+async function latestDeployJob(zagi) {
   const live = jobs.latestJob('deploy');
   if (live) return live;
-  const stored = await state.get(deplao, C.KEYS.DEPLOY_JOB);
+  const stored = await state.get(zagi, C.KEYS.DEPLOY_JOB);
   if (!stored || typeof stored !== 'object') return null;
   if (stored.state !== 'running') return stored;
   return {
@@ -330,27 +330,27 @@ async function latestDeployJob(deplao) {
   };
 }
 
-async function deployStatus(params, { deplao }) {
-  return { job: await latestDeployJob(deplao) };
+async function deployStatus(params, { zagi }) {
+  return { job: await latestDeployJob(zagi) };
 }
 
-async function job(params, { deplao }) {
+async function job(params, { zagi }) {
   const j = jobs.getJob(params.id);
   if (j) return { job: j };
-  const d = await latestDeployJob(deplao);
+  const d = await latestDeployJob(zagi);
   if (d && d.id === params.id) return { job: d };
   throw new PluginError('NOT_FOUND', 'Không còn thông tin việc này (ứng dụng vừa khởi động lại?). Tải lại trang.');
 }
 
 // ─── Custom domain (§3.4) ────────────────────────────────────────────────────
 
-async function domainZones(params, { deplao }) {
-  return { zones: await domain.listZones(deplao) };
+async function domainZones(params, { zagi }) {
+  return { zones: await domain.listZones(zagi) };
 }
 
 /** Attaches in the background (Zagi asks the user, then we wait for DNS + certificate); the UI polls with `job`. */
 async function domainAttach(params, ctx) {
-  const target = await domain.targetHostname(ctx.deplao, params);
+  const target = await domain.targetHostname(ctx.zagi, params);
   const job = jobs.startJob('domain', async (progress) => {
     const result = await domain.runAttach(ctx, target, progress);
     proxy.resetCaches();
@@ -359,15 +359,15 @@ async function domainAttach(params, ctx) {
   return { job, hostname: target.hostname };
 }
 
-async function domainDetach(params, { deplao }) {
-  const res = await domain.detach(deplao, params.hostname);
+async function domainDetach(params, { zagi }) {
+  const res = await domain.detach(zagi, params.hostname);
   proxy.resetCaches();
   return res;
 }
 
 /** Re-checks / uses a hostname attached to the Worker (if it answers, it becomes the FinTrack URL). */
-async function domainUse(params, { deplao, settings }) {
-  const res = await domain.useDomain(deplao, settings, params.hostname);
+async function domainUse(params, { zagi, settings }) {
+  const res = await domain.useDomain(zagi, settings, params.hostname);
   proxy.resetCaches();
   return res;
 }

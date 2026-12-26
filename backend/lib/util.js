@@ -78,7 +78,7 @@ function bodyError(body, max = 300) {
   return cleanLine(typeof e === 'string' ? e : isPlainObject(e) ? e.message : '', max);
 }
 
-/** deplao.http.fetch response body ({ text } or { base64 }) → UTF-8 string. */
+/** zagi.http.fetch response body ({ text } or { base64 }) → UTF-8 string. */
 function responseText(res) {
   if (typeof res?.text === 'string') return res.text;
   return typeof res?.base64 === 'string' ? Buffer.from(res.base64, 'base64').toString('utf8') : '';

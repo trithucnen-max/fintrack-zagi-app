@@ -58,10 +58,10 @@ function validateRequest(req) {
  * Zagi assistants to choose from (listAiAssistantOptions, scope ai:use: name / platform / model only).
  * null = this Zagi version lacks the function (only the default assistant can be used).
  */
-async function listAssistantOptions(deplao) {
+async function listAssistantOptions(zagi) {
   let list;
   try {
-    list = await withTimeout(deplao.ai.listAiAssistantOptions(), C.TIMEOUTS.AI_LIST, 'Trợ lý AI');
+    list = await withTimeout(zagi.ai.listAiAssistantOptions(), C.TIMEOUTS.AI_LIST, 'Trợ lý AI');
   } catch (err) {
     if (err && err.code === 'NOT_FOUND') return null;
     throw err;
@@ -96,19 +96,19 @@ function assistantValue(a, chosen) {
  * cached 5 minutes; a failed lookup (Zagi busy, timeout) is not cached, so the next call retries. `chosen` = send
  * assistant_id when calling aiChat.
  */
-async function deplaoAssistant(deplao, pickedId = '') {
+async function deplaoAssistant(zagi, pickedId = '') {
   const key = String(pickedId || '');
   const hit = assistantCache.get(key);
   if (hit && Date.now() - hit.at < C.ASSISTANT_TTL_MS) return hit.value;
   let value = null;
   try {
     if (key) {
-      const list = await listAssistantOptions(deplao);
+      const list = await listAssistantOptions(zagi);
       const a = list && list.find((x) => x.id === key);
       if (a) value = assistantValue(a, true);
     }
     if (!value) {
-      const a = await withTimeout(deplao.ai.getDefaultAiAssistant(), C.TIMEOUTS.AI_LIST, 'Trợ lý AI');
+      const a = await withTimeout(zagi.ai.getDefaultAiAssistant(), C.TIMEOUTS.AI_LIST, 'Trợ lý AI');
       if (a && a.id) value = assistantValue(a, false);
     }
   } catch {
@@ -123,14 +123,14 @@ async function deplaoAssistant(deplao, pickedId = '') {
  * { source: 'deplao', assistant }. A workflow node set to its own Zagi assistant (assistantId) that still exists in
  * Zagi → always that one; otherwise → the account's choice.
  */
-async function aiFor(deplao, workspaceId, overrideId) {
+async function aiFor(zagi, workspaceId, overrideId) {
   if (overrideId) {
-    const a = await deplaoAssistant(deplao, overrideId);
+    const a = await deplaoAssistant(zagi, overrideId);
     if (a && a.chosen) return { source: 'deplao', assistant: a };
   }
-  const choice = await state.getAiChoice(deplao, workspaceId);
+  const choice = await state.getAiChoice(zagi, workspaceId);
   if (choice.source === 'fintrack') return { source: 'fintrack', assistant: null };
-  return { source: 'deplao', assistant: await deplaoAssistant(deplao, choice.id) };
+  return { source: 'deplao', assistant: await deplaoAssistant(zagi, choice.id) };
 }
 
 function resetAssistantCache() {
@@ -146,32 +146,32 @@ function resetCaches() {
 // ─── Sessions ────────────────────────────────────────────────────────────────
 
 /** May mint a session with the secret: only accounts remembered on this Zagi. */
-async function canMint(deplao, workspaceId) {
+async function canMint(zagi, workspaceId) {
   if (!workspaceId) return false;
-  const accounts = await state.listAccounts(deplao);
+  const accounts = await state.listAccounts(zagi);
   return accounts.some((a) => a.workspaceId === workspaceId);
 }
 
 /** Mint a workspace-owner session with the integration secret (one request at a time per workspace). */
-function mintSession(deplao, cfg, workspaceId, timeout) {
+function mintSession(zagi, cfg, workspaceId, timeout) {
   if (minting.has(workspaceId)) return minting.get(workspaceId);
   const p = (async () => {
     let minted;
     try {
-      minted = await createFinTrackClient({ fetch: deplao.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret, workspaceId }).session({ timeout });
+      minted = await createFinTrackClient({ fetch: zagi.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret, workspaceId }).session({ timeout });
     } catch (err) {
       if (err && err.code === 'FT_NOT_FOUND' && err.serverCode === 'workspace_not_found') {
         // The account no longer exists in FinTrack → drop it from the remembered list / as the open account.
-        await state.forgetAccount(deplao, workspaceId).catch(() => undefined);
-        const active = await state.getActive(deplao);
-        if (active && active.id === workspaceId) await state.setActive(deplao, null);
+        await state.forgetAccount(zagi, workspaceId).catch(() => undefined);
+        const active = await state.getActive(zagi);
+        if (active && active.id === workspaceId) await state.setActive(zagi, null);
         throw new PluginError('WORKSPACE_GONE', 'Tài khoản FinTrack này không còn. Đăng nhập tài khoản khác.');
       }
       throw err;
     }
     if (!minted || typeof minted.token !== 'string' || !minted.token) throw new PluginError('FT_BAD_RESPONSE', 'FinTrack không trả phiên đăng nhập.');
     const expiresAt = Date.parse(minted.expiresAt) || Date.now() + C.SESSION_DAYS_MS;
-    await state.setSession(deplao, { token: minted.token, expiresAt, workspaceId });
+    await state.setSession(zagi, { token: minted.token, expiresAt, workspaceId });
     return { token: minted.token, expiresAt, workspaceId };
   })().finally(() => minting.delete(workspaceId));
   minting.set(workspaceId, p);
@@ -183,13 +183,13 @@ function mintSession(deplao, cfg, workspaceId, timeout) {
  * away (automatic sign-in). Not possible (0 or ≥ 2 accounts, FinTrack error) → '' and ask again only after
  * AUTO_LINK_RECHECK_MS.
  */
-async function autoLink(deplao, cfg) {
+async function autoLink(zagi, cfg) {
   if (Date.now() - autoLinkCheckedAt < C.AUTO_LINK_RECHECK_MS) return '';
-  if (await state.isSignedOut(deplao)) return '';
-  if ((await state.listAccounts(deplao)).length) return '';
+  if (await state.isSignedOut(zagi)) return '';
+  if ((await state.listAccounts(zagi)).length) return '';
   let list;
   try {
-    list = await createFinTrackClient({ fetch: deplao.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret }).workspaces({ timeout: C.TIMEOUTS.WORKSPACES });
+    list = await createFinTrackClient({ fetch: zagi.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret }).workspaces({ timeout: C.TIMEOUTS.WORKSPACES });
   } catch (err) {
     console.warn(`[fintrack] Không tự mở được tài khoản: ${describeError(err).message}`);
     list = [];
@@ -200,8 +200,8 @@ async function autoLink(deplao, cfg) {
   }
   const w = list[0];
   const account = { workspaceId: String(w.id), name: String(w.name || ''), email: String(w.ownerEmail || '') };
-  await state.rememberAccount(deplao, account);
-  await state.setActive(deplao, account);
+  await state.rememberAccount(zagi, account);
+  await state.setActive(zagi, account);
   return account.workspaceId;
 }
 
@@ -209,9 +209,9 @@ async function autoLink(deplao, cfg) {
  * The UI stops using the open account (session expired and cannot be re-minted, account disabled…): like signing out,
  * without calling FinTrack.
  */
-async function dropActive(deplao) {
-  await state.setActive(deplao, null);
-  await state.setSignedOut(deplao, true);
+async function dropActive(zagi) {
+  await state.setActive(zagi, null);
+  await state.setSignedOut(zagi, true);
 }
 
 /**
@@ -223,25 +223,25 @@ async function dropActive(deplao) {
  *    used as is.
  *  - timeout: limit for minting the session (ms), defaults to the integration client's.
  */
-async function ensureSession(deplao, cfg, { workspaceId = '', staleToken = '', timeout } = {}) {
+async function ensureSession(zagi, cfg, { workspaceId = '', staleToken = '', timeout } = {}) {
   const ui = !workspaceId;
   let wsId = workspaceId;
   if (ui) {
-    const active = await state.getActive(deplao);
-    wsId = active ? active.id : await autoLink(deplao, cfg);
+    const active = await state.getActive(zagi);
+    wsId = active ? active.id : await autoLink(zagi, cfg);
     if (!wsId) return { token: null, workspaceId: '' };
   }
-  const s = await state.getSession(deplao, wsId);
+  const s = await state.getSession(zagi, wsId);
   if (s && s.token !== staleToken && s.expiresAt > Date.now() + C.SESSION_SKEW_MS) return s;
-  if (!(await canMint(deplao, wsId))) {
-    if (ui) await dropActive(deplao);
+  if (!(await canMint(zagi, wsId))) {
+    if (ui) await dropActive(zagi);
     return { token: null, workspaceId: ui ? '' : wsId };
   }
   try {
-    return await mintSession(deplao, cfg, wsId, timeout);
+    return await mintSession(zagi, cfg, wsId, timeout);
   } catch (err) {
     if (ui && err && err.code === 'FT_FORBIDDEN' && err.serverCode === 'account_disabled') {
-      await dropActive(deplao);
+      await dropActive(zagi);
       return { token: null, workspaceId: '' };
     }
     throw err;
@@ -267,7 +267,7 @@ function readSessionCookie(headers) {
 }
 
 /** One request to the Worker → { status, json, headers, cookie }. */
-async function send(deplao, cfg, { method, path, body, token, ai, timeoutMs = C.TIMEOUTS.FINTRACK }) {
+async function send(zagi, cfg, { method, path, body, token, ai, timeoutMs = C.TIMEOUTS.FINTRACK }) {
   const headers = {
     Accept: 'application/json',
     'User-Agent': C.USER_AGENT,
@@ -285,7 +285,7 @@ async function send(deplao, cfg, { method, path, body, token, ai, timeoutMs = C.
   }
   let res;
   try {
-    res = await deplao.http.fetch(`${cfg.baseUrl}/api${path}`, { method, headers, body: payload, timeoutMs, responseType: 'text' });
+    res = await zagi.http.fetch(`${cfg.baseUrl}/api${path}`, { method, headers, body: payload, timeoutMs, responseType: 'text' });
   } catch (err) {
     const timedOut = isTimeoutError(err);
     throw new PluginError(timedOut ? 'FT_TIMEOUT' : 'FT_NETWORK', timedOut ? 'FinTrack trả lời quá lâu. Thử lại sau.' : `Không kết nối được FinTrack (${hostOf(cfg.baseUrl)}). Kiểm tra mạng và trạng thái ở trang Tuỳ chọn.`);
@@ -318,27 +318,27 @@ function accountOf(user) {
 }
 
 /** Open an account in the UI: store the session, make it the open account, (un)remember it per `remember`. */
-async function adoptAccount(deplao, account, session, { remember }) {
-  await state.setSession(deplao, { token: session.token, expiresAt: session.expiresAt, workspaceId: account.workspaceId });
-  await state.setActive(deplao, account);
-  await state.setSignedOut(deplao, false);
-  if (remember) await state.rememberAccount(deplao, account);
-  else if (remember === false) await state.forgetAccount(deplao, account.workspaceId);
+async function adoptAccount(zagi, account, session, { remember }) {
+  await state.setSession(zagi, { token: session.token, expiresAt: session.expiresAt, workspaceId: account.workspaceId });
+  await state.setActive(zagi, account);
+  await state.setSignedOut(zagi, false);
+  if (remember) await state.rememberAccount(zagi, account);
+  else if (remember === false) await state.forgetAccount(zagi, account.workspaceId);
 }
 
 /** Sign the open account out of Zagi: end the session in FinTrack, no automatic sign-in. It stays remembered. */
 async function signOut(ctx) {
-  const { deplao, settings } = ctx;
-  const active = await state.getActive(deplao);
+  const { zagi, settings } = ctx;
+  const active = await state.getActive(zagi);
   if (active) {
-    const cfg = await state.getFinTrackConfig(deplao, settings);
-    const s = await state.getSession(deplao, active.id);
+    const cfg = await state.getFinTrackConfig(zagi, settings);
+    const s = await state.getSession(zagi, active.id);
     if (cfg.baseUrl && s && s.token) {
-      await send(deplao, cfg, { method: 'POST', path: '/auth/logout', body: {}, token: s.token, timeoutMs: C.TIMEOUTS.SESSION_CHECK }).catch(() => undefined);
+      await send(zagi, cfg, { method: 'POST', path: '/auth/logout', body: {}, token: s.token, timeoutMs: C.TIMEOUTS.SESSION_CHECK }).catch(() => undefined);
     }
-    await state.clearSession(deplao, active.id);
+    await state.clearSession(zagi, active.id);
   }
-  await dropActive(deplao);
+  await dropActive(zagi);
 }
 
 // ─── Delegating to a Zagi assistant ────────────────────────────────────────
@@ -357,11 +357,11 @@ function stepTimeout(deadline, fallback, reserve = 0) {
   return deadline ? Math.max(3000, Math.min(fallback, deadline.remaining() - reserve)) : fallback;
 }
 
-async function askDeplao(deplao, messages, maxTokens, { assistantId, deadline }) {
+async function askDeplao(zagi, messages, maxTokens, { assistantId, deadline }) {
   const params = { messages, max_tokens: maxTokens, raw_system: true };
   if (assistantId) params.assistant_id = String(assistantId);
   // Keep ~8 s for resending to FinTrack after the assistant answers.
-  const r = await withTimeout(deplao.ai.aiChat(params), stepTimeout(deadline, C.TIMEOUTS.DEPLAO_AI, 8000), 'Trợ lý AI của Zagi');
+  const r = await withTimeout(zagi.ai.aiChat(params), stepTimeout(deadline, C.TIMEOUTS.DEPLAO_AI, 8000), 'Trợ lý AI của Zagi');
   // Tokens Zagi reports for this turn. FinTrack adds them to the assistant's usage shown under
   // "Cài đặt → Trợ lý AI" (Settings → AI assistant).
   const usage = { inputTokens: tokenCount(r?.prompt_tokens), outputTokens: tokenCount(r?.completion_tokens), totalTokens: tokenCount(r?.total_tokens) };
@@ -376,7 +376,7 @@ function addUsage(a, b) {
 }
 
 /** 428 delegate → call the Zagi assistant → resend with `delegated`. AI error → a readable 502 for the UI. */
-async function delegate(deplao, cfg, req, delegateInfo, opts) {
+async function delegate(zagi, cfg, req, delegateInfo, opts) {
   const messages = cleanMessages(delegateInfo && delegateInfo.messages);
   if (!messages.length) return { status: 502, json: { error: 'FinTrack gửi yêu cầu trợ lý không hợp lệ.', code: 'bad_delegate' } };
   const maxTokens = Math.min(C.AI_MAX_TOKENS, Math.max(1, Math.floor(Number(delegateInfo.maxTokens) || 4000)));
@@ -384,7 +384,7 @@ async function delegate(deplao, cfg, req, delegateInfo, opts) {
   // A chosen assistant (set on the node / for the account) → send its id; Zagi's default → no id.
   const ask = { assistantId: assistant && assistant.chosen ? assistant.id : '', deadline: opts.deadline };
   const model = (assistant && assistant.model) || '';
-  const resend = (output, usage) => send(deplao, cfg, {
+  const resend = (output, usage) => send(zagi, cfg, {
     ...req,
     timeoutMs: stepTimeout(opts.deadline, req.timeoutMs || C.TIMEOUTS.FINTRACK),
     body: { ...(isPlainObject(req.body) ? req.body : {}), delegated: { output: String(output).slice(0, C.AI_OUTPUT_CHARS), ...(model ? { model: model.slice(0, 100) } : {}), usage } },
@@ -392,7 +392,7 @@ async function delegate(deplao, cfg, req, delegateInfo, opts) {
   let output;
   let usage;
   try {
-    ({ output, usage } = await askDeplao(deplao, messages, maxTokens, ask));
+    ({ output, usage } = await askDeplao(zagi, messages, maxTokens, ask));
   } catch (err) {
     return aiFailure(err);
   }
@@ -401,7 +401,7 @@ async function delegate(deplao, cfg, req, delegateInfo, opts) {
   const timeLeft = !opts.deadline || opts.deadline.remaining() > 20_000;
   if (res.status === 502 && res.json && res.json.code === 'bad_output' && timeLeft) {
     try {
-      const again = await askDeplao(deplao, [...messages, { role: 'assistant', content: output.slice(0, 20_000) || '(trống)' }, { role: 'user', content: JSON_ONLY }], maxTokens, ask);
+      const again = await askDeplao(zagi, [...messages, { role: 'assistant', content: output.slice(0, 20_000) || '(trống)' }, { role: 'user', content: JSON_ONLY }], maxTokens, ask);
       output = again.output;
       usage = addUsage(usage, again.usage);
     } catch (err) {
@@ -426,40 +426,40 @@ function aiFailure(err) {
  * Plugin-side errors (not deployed, network, session…) → throws PluginError.
  */
 async function forward(ctx, req, opts = {}) {
-  const { deplao, settings } = ctx;
+  const { zagi, settings } = ctx;
   const { method, path, blocked } = validateRequest(req);
   if (blocked) return { status: 403, body: { error: 'Không được gọi API tích hợp từ giao diện FinTrack.' } };
-  const cfg = state.requireDeployed(await state.getFinTrackConfig(deplao, settings));
+  const cfg = state.requireDeployed(await state.getFinTrackConfig(zagi, settings));
   const ui = !opts.workspaceId;
   if (ui && method === 'POST' && SIGN_OUT.test(path)) {
     await signOut(ctx);
     return { status: 204, body: null };
   }
-  let session = await ensureSession(deplao, cfg, { workspaceId: opts.workspaceId || '' });
+  let session = await ensureSession(zagi, cfg, { workspaceId: opts.workspaceId || '' });
   // The assistant only matters for /assistant/* routes; other routes skip the lookup.
-  const ai = ASSISTANT_PATH.test(path) ? await aiFor(deplao, session.workspaceId, opts.assistantId) : null;
+  const ai = ASSISTANT_PATH.test(path) ? await aiFor(zagi, session.workspaceId, opts.assistantId) : null;
   const base = { method, path, body: req.body, ai, timeoutMs: opts.timeoutMs };
-  let res = await send(deplao, cfg, { ...base, token: session.token });
+  let res = await send(zagi, cfg, { ...base, token: session.token });
   if (res.status === 401 && session.token && !NO_RETRY_401.test(path)) {
     const stale = session.token;
-    await state.clearSession(deplao, session.workspaceId, { token: stale });
-    session = await ensureSession(deplao, cfg, { workspaceId: ui ? '' : session.workspaceId, staleToken: stale });
-    if (session.token) res = await send(deplao, cfg, { ...base, token: session.token });
+    await state.clearSession(zagi, session.workspaceId, { token: stale });
+    session = await ensureSession(zagi, cfg, { workspaceId: ui ? '' : session.workspaceId, staleToken: stale });
+    if (session.token) res = await send(zagi, cfg, { ...base, token: session.token });
   }
   if (res.cookie) {
     const account = ui && method === 'POST' && SIGN_IN.test(path) && res.status < 300 && res.json ? accountOf(res.json.user) : null;
     if (account && res.cookie.token) {
       // Signed in through FinTrack's own form (not the login command): open the account; a sign-up (the owner's first
       // account) is remembered right away.
-      await adoptAccount(deplao, account, res.cookie, { remember: /register/.test(path) ? true : undefined });
+      await adoptAccount(zagi, account, res.cookie, { remember: /register/.test(path) ? true : undefined });
     } else if (res.cookie.token && session.workspaceId) {
-      await state.setSession(deplao, { ...res.cookie, workspaceId: session.workspaceId });
+      await state.setSession(zagi, { ...res.cookie, workspaceId: session.workspaceId });
     } else if (res.cookie.cleared && session.workspaceId) {
-      await state.clearSession(deplao, session.workspaceId, { token: session.token || '' });
+      await state.clearSession(zagi, session.workspaceId, { token: session.token || '' });
     }
   }
   if (res.status === 428 && res.json && res.json.code === 'delegate') {
-    res = await delegate(deplao, cfg, { ...base, token: session.token }, res.json.delegate, opts);
+    res = await delegate(zagi, cfg, { ...base, token: session.token }, res.json.delegate, opts);
   }
   return { status: res.status, body: res.json };
 }

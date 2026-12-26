@@ -20,7 +20,7 @@
     /** Status comes from the quick check (entry page): no Cloudflare data yet → that section shows a skeleton. */
     quick: false,
     statusError: null,
-    /** Connected to the Zagi SDK (deplao.ready). */
+    /** Connected to the Zagi SDK (zagi.ready). */
     started: false,
     deploy: { job: null, busy: false, error: null, rotate: false },
     /** Custom domain: the attach form opens right under its row (editing), the account's zones load lazily, attaching runs as a background job (job). */
@@ -777,8 +777,8 @@
 
   document.getElementById('foot-link').addEventListener('click', (e) => { e.preventDefault(); if (S.started) FT.openExternal(HOMEPAGE); });
 
-  if (window.deplao && typeof deplao.ready === 'function') {
-    deplao.ready(init);
+  if (window.zagi && typeof zagi.ready === 'function') {
+    zagi.ready(init);
     // The SDK never reports ready (broken channel to Zagi) → show a clear error instead of hanging on the loading screen.
     setTimeout(() => {
       if (S.started) return;

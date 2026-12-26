@@ -34,7 +34,7 @@ New to Deplao apps? [docs/BUILDING_APPS.md](docs/BUILDING_APPS.md) explains the 
 ## Conventions
 
 - **Backend**: CommonJS, Node built-in modules only, small modules in `backend/lib/`. Every Deplao call goes through the
-  `ctx.deplao` passed in (easy to replace with a fake in tests). Workflow nodes never throw because of their input: they
+  `ctx.zagi` passed in (easy to replace with a fake in tests). Workflow nodes never throw because of their input: they
   return `skipped` with a reason. UI commands return `{ ok, … }` or `{ ok: false, error: { code, message } }`. Constants
   and storage keys live in `lib/constants.js`; read-modify-write storage updates go through the lock in `lib/state.js`.
 - **UI**: plain HTML/CSS/JS, no inline scripts (CSP), no external resources (external images only from origins declared
@@ -59,9 +59,9 @@ the manifest also means updating the permission table in the README.
 ## Releasing
 
 1. Write `CHANGELOG.md` (turn *Unreleased* into `## [x.y.z] - YYYY-MM-DD`).
-2. Bump `version` in `deplao-plugin.json`, `package.json` and `backend/lib/constants.js` (`npm run validate` checks they
+2. Bump `version` in `zagi-plugin.json`, `package.json` and `backend/lib/constants.js` (`npm run validate` checks they
    match; `npm test` also checks the CHANGELOG entry and the minimum Deplao version written in the README). Set
-   `minDeplaoVersion` to the lowest **released** Deplao that has every feature the app uses.
+   `minZagiVersion` to the lowest **released** Deplao that has every feature the app uses.
 3. `npm run vendor` with the matching FinTrack build. Users are told to update FinTrack whenever the bundled build
    differs from the deployed one (sha256 of the bundle), so a FinTrack version bump is not required for that; still
    bump FinTrack's version for real FinTrack releases. Then `npm run check`, `npm run e2e` (with the FinTrack sources)

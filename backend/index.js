@@ -9,7 +9,7 @@
  *    FinTrack in its "Chờ xác nhận" (awaiting confirmation) inbox) or, in auto mode, a recorded entry, in the FinTrack
  *    account currently open in Zagi. "ok" / "huỷ" (cancel) replies in the group are relayed to FinTrack (lib/record).
  *  - nodes['fintrack.transcribe']: voice message → text.
- * Every call into Zagi goes through ctx.deplao (API v1 + deplao.cloudflare), within the approved permissions.
+ * Every call into Zagi goes through ctx.zagi (API v1 + zagi.cloudflare), within the approved permissions.
  *
  * @typedef {import('@deplao/plugin-sdk').PluginBackend} PluginBackend
  */

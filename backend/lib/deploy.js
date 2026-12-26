@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Deploys FinTrack to the user's Cloudflare account through deplao.cloudflare:
+ * Deploys FinTrack to the user's Cloudflare account through zagi.cloudflare:
  *   status → d1.ensure('fintrack') → d1.migrate (like wrangler, skips migrations already applied)
  *   → workers.deployBundle (D1 binding DB, Workers AI binding AI, secret DEPLAO_INTEGRATION_SECRET)
  *   → check /api/integration/health.
@@ -15,8 +15,8 @@ const state = require('./state');
 const { randomSecret, normalizeBaseUrl, workersDevUrl, sleep, withTimeout } = require('./util');
 
 /** Pre-deploy checks (for the confirmation dialog). */
-async function precheck(deplao) {
-  const cf = getCloudflare(deplao);
+async function precheck(zagi) {
+  const cf = getCloudflare(zagi);
   if (!cf) {
     throw new PluginError('CF_UNSUPPORTED', 'Bản Zagi đang dùng chưa hỗ trợ triển khai lên Cloudflare cho ứng dụng. Cập nhật Zagi lên bản mới nhất.');
   }
@@ -53,16 +53,16 @@ async function waitForHealth(client, { attempts = 8, delayMs = 5000 } = {}) {
 }
 
 /**
- * @param {object} ctx  { deplao, settings }
+ * @param {object} ctx  { zagi, settings }
  * @param {object} opts { confirmOverwrite, rotateSecret }
  * @param {(id:string, status:string, detail?:string)=>void} progress
  */
 async function runDeploy(ctx, opts, progress, deps = {}) {
-  const { deplao, settings } = ctx;
+  const { zagi, settings } = ctx;
   const wait = deps.waitForHealth || waitForHealth;
 
   progress('check', 'running', 'Kiểm tra Cloudflare và gói FinTrack');
-  const pre = await precheck(deplao);
+  const pre = await precheck(zagi);
   const { cf, bundle, worker } = pre;
   if (worker.exists && !opts.confirmOverwrite) {
     throw new PluginError('NEEDS_CONFIRM', `Worker "${RESOURCE_NAME}" đã có trên Cloudflare. Xác nhận cập nhật để tiếp tục.`);
@@ -81,7 +81,7 @@ async function runDeploy(ctx, opts, progress, deps = {}) {
 
   // Secret: app settings > stored > newly generated (rotateSecret skips the stored one). Saved only once the Worker
   // has accepted it.
-  const current = await state.getSecret(deplao, settings);
+  const current = await state.getSecret(zagi, settings);
   const secret = current.source === 'settings' ? current.secret : (!opts.rotateSecret && current.secret) || randomSecret();
 
   progress('worker', 'running', 'Tải Worker FinTrack lên Cloudflare');
@@ -92,7 +92,7 @@ async function runDeploy(ctx, opts, progress, deps = {}) {
     secrets: { [SECRET_NAME]: secret },
     workersDev: true,
   });
-  if (current.source !== 'settings') await state.set(deplao, KEYS.SECRET, secret);
+  if (current.source !== 'settings') await state.set(zagi, KEYS.SECRET, secret);
   const url = normalizeBaseUrl(res?.url) || normalizeBaseUrl(worker.url) || workersDevUrl(pre.status.workersSubdomain, RESOURCE_NAME);
   const record = {
     workerName: RESOURCE_NAME,
@@ -106,20 +106,20 @@ async function runDeploy(ctx, opts, progress, deps = {}) {
     migrations: { applied, skippedCount: skipped.length },
     updatedExisting: !!worker.exists,
   };
-  await state.set(deplao, KEYS.DEPLOY, record);
+  await state.set(zagi, KEYS.DEPLOY, record);
   progress('worker', 'done', url ? `Đã triển khai: ${url}` : 'Đã triển khai (chưa có địa chỉ workers.dev)');
 
   progress('verify', 'running', 'Kiểm tra FinTrack trả lời');
   // URL the app will use: app settings URL > a custom domain that has answered > the workers.dev just deployed.
   const fromSettings = normalizeBaseUrl(settings?.fintrackUrl);
-  const domain = fromSettings ? null : await state.getDomain(deplao);
+  const domain = fromSettings ? null : await state.getDomain(zagi);
   const primary = fromSettings || (domain && domain.verifiedAt ? `https://${domain.hostname}` : '') || url;
   if (!primary) {
     progress('verify', 'warn', 'Chưa có địa chỉ để kiểm tra: bật workers.dev trên Cloudflare hoặc nhập Địa chỉ FinTrack trong Cài đặt ứng dụng.');
     return { ...record, healthy: false };
   }
   const probe = async (baseUrl) => {
-    const client = createFinTrackClient({ fetch: deplao.http.fetch, baseUrl, secret });
+    const client = createFinTrackClient({ fetch: zagi.http.fetch, baseUrl, secret });
     const h = await wait(client);
     const list = await client.workspaces().catch(() => null);
     return { h, count: Array.isArray(list) ? list.length : null };
@@ -138,7 +138,7 @@ async function runDeploy(ctx, opts, progress, deps = {}) {
   if (url && primary !== url) {
     const fallback = await probe(url).catch(() => null);
     if (fallback && domain) {
-      await state.setDomain(deplao, { ...domain, verifiedAt: 0 });
+      await state.setDomain(zagi, { ...domain, verifiedAt: 0 });
       progress('verify', 'warn', `${running(fallback, url)}. Tên miền ${domain.hostname} chưa trả lời (${firstErr.message || firstErr}) nên tạm dùng workers.dev; bấm “Kiểm tra” cạnh tên miền sau ít phút.`);
       return { ...record, healthy: true, version: fallback.h?.version || '', workspaces: fallback.count };
     }

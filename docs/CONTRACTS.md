@@ -194,8 +194,8 @@ A separate build from the same `apps/web` code (`vite build --mode deplao`, `bas
 (index.html + assets). The regular web build (the Worker's assets) is unchanged. In `deplao` mode
 (`import.meta.env.MODE === 'deplao'`):
 
-- **Loads the Deplao SDK** before rendering: inserts `<script src="/__deplao/sdk.js">` (absolute path: Deplao serves it
-  at the root of the `deplao-plugin://<id>` origin) and waits for `onload`.
+- **Loads the Deplao SDK** before rendering: inserts `<script src="/__zagi/sdk.js">` (absolute path: Deplao serves it
+  at the root of the `zagi-plugin://<id>` origin) and waits for `onload`.
 - **`api()` goes through the plugin backend** (§3.2) instead of `fetch('/api…')`, with the same semantics: status
   ≥ 400 → `throw new Error(body?.error ?? 'Không thể xử lý yêu cầu')`, 204 → `undefined`.
 - No service worker / PWA registration; the install-app entry is hidden.
@@ -229,7 +229,7 @@ A separate build from the same `apps/web` code (`vite build --mode deplao`, `bas
   `workflow:nodes`, `network`, `cloudflare:workers`, `accounts:read`, `chat:read`, `chat:send`, `media:read`, `ai:use`.
   The plugin does not pick / create Zalo groups and does not create workflows: users add the node `fintrack.record` to
   their own workflow (the trigger decides which messages reach the node).
-- Minimum Deplao version (`minDeplaoVersion`): 26.11.0. The custom-domain functions (§1.1) need Deplao 26.10.4; on older
+- Minimum Deplao version (`minZagiVersion`): 26.11.0. The custom-domain functions (§1.1) need Deplao 26.10.4; on older
   versions the Options page asks the user to update Deplao.
 
 ### 3.1 Layout
@@ -238,7 +238,7 @@ A separate build from the same `apps/web` code (`vite build --mode deplao`, `bas
 |---|---|
 | `ui/index.html` | Entry page (manifest `ui.entry`): checks the status → when ready, switches straight to the FinTrack UI; otherwise shows the setup screen. `#options` = the **Options** page ("Tuỳ chọn"). |
 | `vendor/fintrack/` | Bundle from FinTrack: `bundle.json`, `worker/`, `assets/`, `migrations/`, `app/` (Deplao build of the UI), `LICENSE`, `THIRD_PARTY_NOTICES.md`, `THIRD_PARTY_LICENSES.md`. |
-| `vendor/fintrack/app/index.html` | FinTrack UI inside Deplao (navigation stays within the same `deplao-plugin://<id>` origin). |
+| `vendor/fintrack/app/index.html` | FinTrack UI inside Deplao (navigation stays within the same `zagi-plugin://<id>` origin). |
 | `vendor/fintrack.vendor.json` | Written by `npm run vendor`: FinTrack version, file count, `sha256` of the bundle (its first 16 hex characters are the bundle `build` id, §2.2). The release package keeps it without `source` and `vendoredAt`. |
 
 ### 3.2 UI ↔ backend protocol (`deplao.backend.call`)

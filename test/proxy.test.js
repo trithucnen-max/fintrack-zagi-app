@@ -36,9 +36,9 @@ test('api: one workspace → auto-link, mint a session, send cookie + Deplao hea
   const env = await setup({});
   const r = await env.call('api', { method: 'GET', path: '/transactions?page=2' });
   assert.deepEqual(r, { ok: true, status: 200, body: { items: [], page: 2 } });
-  assert.equal((await env.deplao.storage.get('workspace')).id, 'ws1');
-  assert.deepEqual((await env.deplao.storage.get('accounts')).map((a) => [a.workspaceId, a.email]), [['ws1', 'lan@example.com']], 'opened automatically the first time → remembered');
-  const session = (await env.deplao.storage.get('sessions')).ws1;
+  assert.equal((await env.zagi.storage.get('workspace')).id, 'ws1');
+  assert.deepEqual((await env.zagi.storage.get('accounts')).map((a) => [a.workspaceId, a.email]), [['ws1', 'lan@example.com']], 'opened automatically the first time → remembered');
+  const session = (await env.zagi.storage.get('sessions')).ws1;
   assert.ok(session.token);
   const [req] = env.normalRequests();
   assert.equal(req.headers.Cookie, `fintrack_session=${session.token}`);
@@ -75,18 +75,18 @@ test('no account yet → no cookie sent (FinTrack shows sign-up); first registra
   env.fintrack.state.workspaces.push({ id: 'ws1', name: 'Nhà mình', currency: 'VND' });
   const reg = await env.call('api', { method: 'POST', path: '/auth/register', body: { email: 'lan@example.com', password: 'x', displayName: 'Lan' } });
   assert.equal(reg.status, 201);
-  const s = (await env.deplao.storage.get('sessions')).ws1;
+  const s = (await env.zagi.storage.get('sessions')).ws1;
   assert.ok(s.token && s.expiresAt > Date.now() + 29 * 86_400_000);
-  assert.equal((await env.deplao.storage.get('workspace')).id, 'ws1');
-  assert.deepEqual((await env.deplao.storage.get('accounts')).map((a) => a.workspaceId), ['ws1']);
+  assert.equal((await env.zagi.storage.get('workspace')).id, 'ws1');
+  assert.deepEqual((await env.zagi.storage.get('accounts')).map((a) => a.workspaceId), ['ws1']);
   assert.equal((await env.call('api', { method: 'GET', path: '/auth/session' })).status, 200);
 
   const mintsBefore = env.fintrack.state.requests.filter((x) => x.path === '/api/integration/session').length;
   assert.deepEqual(await env.call('api', { method: 'POST', path: '/auth/logout' }), { ok: true, status: 204, body: null });
   assert.equal(env.fintrack.state.sessions.has(s.token), false, 'session revoked in FinTrack');
-  assert.equal((await env.deplao.storage.get('sessions')).ws1, undefined);
-  assert.equal(await env.deplao.storage.get('workspace'), null);
-  assert.equal(await env.deplao.storage.get('signedOut'), true);
+  assert.equal((await env.zagi.storage.get('sessions')).ws1, undefined);
+  assert.equal(await env.zagi.storage.get('workspace'), null);
+  assert.equal(await env.zagi.storage.get('signedOut'), true);
   // Logging out in Deplao → NO automatic re-login; the account stays in the remembered list to pick again.
   assert.equal((await env.call('api', { method: 'GET', path: '/auth/session' })).status, 401);
   assert.equal(env.fintrack.state.requests.filter((x) => x.path === '/api/integration/session').length, mintsBefore);
@@ -111,11 +111,11 @@ test('several FinTrack accounts, none open → login screen (no cookie); logging
 test('401 on an active session → mint a new session once, then retry', async () => {
   const env = await setup({});
   await env.call('api', { method: 'GET', path: '/auth/session' });
-  const old = (await env.deplao.storage.get('sessions')).ws1.token;
+  const old = (await env.zagi.storage.get('sessions')).ws1.token;
   env.fintrack.state.sessions.delete(old); // session revoked on the FinTrack side
   const r = await env.call('api', { method: 'GET', path: '/auth/session' });
   assert.equal(r.status, 200);
-  assert.notEqual((await env.deplao.storage.get('sessions')).ws1.token, old);
+  assert.notEqual((await env.zagi.storage.get('sessions')).ws1.token, old);
   env.fintrack.state.expireAll = true; // still 401 → no endless loop
   assert.equal((await env.call('api', { method: 'GET', path: '/auth/session' })).status, 401);
 });
@@ -191,8 +191,8 @@ test('not finished → pending; apiResult returns the result once done (kept for
   const env = await setup({});
   let release;
   const gate = new Promise((r) => { release = r; });
-  const original = env.deplao.http.fetch;
-  env.deplao.http.fetch = async (url, init) => { if (url.endsWith('/api/transactions')) await gate; return original(url, init); };
+  const original = env.zagi.http.fetch;
+  env.zagi.http.fetch = async (url, init) => { if (url.endsWith('/api/transactions')) await gate; return original(url, init); };
   // An api job still running (like the api command after waiting ~20 s).
   const j = jobs.startJob('api', () => proxy.forward({ deplao: env.deplao, settings: {} }, { method: 'GET', path: '/transactions' }));
   const pending = await env.call('apiResult', { id: j.id });
@@ -246,7 +246,7 @@ test('choosing a Deplao AI assistant: list, pick another one (sends assistant_id
 test('chosen assistant deleted from Deplao → default is used (nothing selected in the FinTrack list); old Deplao (no list) → default only', async () => {
   const env = await setup({ assistants: [{ id: 'ai1', name: 'Trợ lý chính', platform: 'openai', model: 'gpt-4o-mini', enabled: true, is_default: true }] });
   await env.call('api', { method: 'GET', path: '/auth/session' }); // open account ws1
-  await env.deplao.storage.set('ai.choice', { ws1: { source: 'deplao', id: 'ai2' } }); // ai2 has been deleted from Deplao
+  await env.zagi.storage.set('ai.choice', { ws1: { source: 'deplao', id: 'ai2' } }); // ai2 has been deleted from Deplao
   const choices = await env.call('aiAssistants', {});
   assert.equal(choices.selectedId, '');
   assert.deepEqual(choices.choice, { source: 'deplao', id: '' });

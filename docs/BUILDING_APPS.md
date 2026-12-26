@@ -5,8 +5,8 @@ workflow nodes, settings, persistent storage, a web app deployed to the user's o
 reproducible package and CI. This guide explains each building block, where it lives in the code and what to change
 when you start a new app from it.
 
-Deplao calls apps "Ứng dụng" in its UI; the code and the file names still say *plugin* (`deplao-plugin.json`,
-`deplao-plugin://<id>`). Deplao's own reference lives in the Deplao repository (`docs/api/guides/plugins.md`,
+Deplao calls apps "Ứng dụng" in its UI; the code and the file names still say *plugin* (`zagi-plugin.json`,
+`zagi-plugin://<id>`). Deplao's own reference lives in the Deplao repository (`docs/api/guides/plugins.md`,
 `docs/api/guides/plugin-reference.md`); this guide focuses on the patterns that make an app robust.
 
 ## Contents
@@ -43,7 +43,7 @@ still Node code on the user's machine: keep it small and dependency free.
    must be named exactly the prefix or `<prefix>-…`. It must not clash with built-in node prefixes (`zalo`, `fb`,
    `trigger`, ...).
 3. **Rename** in one go:
-   - `deplao-plugin.json`: `id`, `name`, `version` (`0.1.0`), `description`, `author`, `homepage`, `icon`,
+   - `zagi-plugin.json`: `id`, `name`, `version` (`0.1.0`), `description`, `author`, `homepage`, `icon`,
      `permissions`, `contributes`.
    - `package.json`: `name`, `version`, `description`, `keywords`, URLs.
    - `backend/lib/constants.js`: `PLUGIN_ID`, `PLUGIN_VERSION`, `USER_AGENT`, node types, `RESOURCE_NAME`, storage keys.
@@ -69,12 +69,12 @@ still Node code on the user's machine: keep it small and dependency free.
 
 ## 3. The manifest
 
-`deplao-plugin.json` (see this repository's file for a full example):
+`zagi-plugin.json` (see this repository's file for a full example):
 
 | Field | Notes |
 |---|---|
 | `id`, `name`, `version`, `apiVersion: 1` | Semver `version`; Deplao only installs a zip whose version is higher than the installed one. |
-| `minDeplaoVersion` | The lowest **released** Deplao with every API you call. Here 26.11.0: Cloudflare deployment for apps, `aiChat` with `raw_system`, `downloadMessageMedia`, the assistant picker in nodes. Optional features you detect at runtime (custom domains need 26.10.4) do not raise it. |
+| `minZagiVersion` | The lowest **released** Deplao with every API you call. Here 26.11.0: Cloudflare deployment for apps, `aiChat` with `raw_system`, `downloadMessageMedia`, the assistant picker in nodes. Optional features you detect at runtime (custom domains need 26.10.4) do not raise it. |
 | `runtime` | `local` here (needs `backend.entry`). |
 | `permissions` | API scopes plus app permissions. Ask for the minimum and explain each one in the README. Never `admin`, `plugins:manage`, `employees:manage`, `settings:write` (refused). |
 | `ui.entry` | The HTML page Deplao opens. `ui.connectSrc` / `ui.imgSrc` allow direct fetches or external images (need `network`); this app needs neither because the backend does all networking. |
@@ -102,7 +102,7 @@ module.exports = {
 };
 ```
 
-Every Deplao call goes through the `ctx.deplao` object Deplao passes in (`ctx = { deplao, settings, ... }`). Never import
+Every Deplao call goes through the `ctx.zagi` object Deplao passes in (`ctx = { deplao, settings, ... }`). Never import
 it globally: tests replace it with a fake (section 8).
 
 ### Commands (UI → backend)
@@ -138,7 +138,7 @@ and treat a non-JSON answer as "wrong address or outdated service" with a clear 
 
 ### Calling Deplao's AI
 
-`ctx.deplao.ai.aiChat({ messages, max_tokens, assistant_id?, raw_system })` (scope `ai:use`). `raw_system: true` sends
+`ctx.zagi.ai.aiChat({ messages, max_tokens, assistant_id?, raw_system })` (scope `ai:use`). `raw_system: true` sends
 your messages as they are, without the assistant's own prompt; at most 100 messages of 100,000 characters,
 `max_tokens` ≤ 8000; the answer carries `result` and token counts. `listAiAssistantOptions()` lists assistants for a
 picker (no prompts, no keys). This app uses it to let a web service (FinTrack) delegate a turn to Deplao's assistant
@@ -146,7 +146,7 @@ picker (no prompts, no keys). This app uses it to let a web service (FinTrack) d
 
 ## 5. UI pages
 
-- Load the SDK from the app's own origin, before your script: `<script src="/__deplao/sdk.js"></script>`. Inline
+- Load the SDK from the app's own origin, before your script: `<script src="/__zagi/sdk.js"></script>`. Inline
   scripts are blocked by the CSP; scripts, styles and fonts from CDNs are blocked too, so bundle everything.
 - `ui/index.html` is the **entry page**: it calls `status` once and either redirects to the main UI (here the FinTrack
   web app in `vendor/fintrack/app/`) or shows the setup page. The same file with `#options` is the **Options page**
@@ -156,7 +156,7 @@ picker (no prompts, no keys). This app uses it to let a web service (FinTrack) d
   `FT.call` wraps `backend.call`, `FT.pollJob` polls background jobs, `FT.confirm` shows a confirmation dialog.
 - Theme: Deplao sets CSS variables (`--dp-bg`, `--dp-surface`, `--dp-text`, `--dp-text-muted`, `--dp-accent`,
   `--dp-border`, ...) on the page; `deplao.ui.theme()` / `onTheme()` give the same in JS.
-- Pass state between your pages with `sessionStorage` (same origin `deplao-plugin://<id>`): the entry page here writes
+- Pass state between your pages with `sessionStorage` (same origin `zagi-plugin://<id>`): the entry page here writes
   `fintrack-update-available` so the main UI can show "Có bản FinTrack mới".
 - Open external links with `deplao.ui.openExternal(url)`; the iframe cannot navigate the app or open popups.
 
@@ -199,7 +199,7 @@ between. Pieces involved:
    `compatibilityFlags`, `assets`, `migrations`, plus your own fields). Limits: 50 MB total, 5000 assets, 25 MiB per
    asset, safe relative paths. `scripts/vendor-fintrack.mjs` validates a bundle, copies it into a temporary folder and
    swaps it in atomically, then writes `vendor/<name>.vendor.json` (version, file count, sha256).
-2. **Deployment** (`lib/deploy.js`) through `ctx.deplao.cloudflare` (permission `cloudflare:workers`; the Cloudflare
+2. **Deployment** (`lib/deploy.js`) through `ctx.zagi.cloudflare` (permission `cloudflare:workers`; the Cloudflare
    token never reaches the app): `status()` → `d1.ensure(name)` → `d1.migrate(name, dir)` (wrangler compatible, already
    applied files are skipped) → `workers.deployBundle({ name, bundleDir, bindings, secrets, workersDev })` → health check.
    Ask for confirmation before overwriting an existing Worker. Every call counts against Deplao's budget of 100
@@ -248,7 +248,7 @@ between. Pieces involved:
 ## 10. Checklist before publishing
 
 - [ ] Least permissions, each explained in the README's permission table.
-- [ ] `minDeplaoVersion` = lowest released Deplao with every API you call; optional features detected at runtime.
+- [ ] `minZagiVersion` = lowest released Deplao with every API you call; optional features detected at runtime.
 - [ ] No secrets, tokens, passwords, message content, audio or images in logs; secrets never reach the UI.
 - [ ] Every input from messages, services or the UI checked for type and length.
 - [ ] Nodes never throw; commands return `{ ok: false, error }` with an actionable Vietnamese message.

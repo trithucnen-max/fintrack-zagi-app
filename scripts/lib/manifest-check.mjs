@@ -1,5 +1,5 @@
 /**
- * Validates deplao-plugin.json without the Deplao repo: repeats the rules of
+ * Validates zagi-plugin.json without the Deplao repo: repeats the rules of
  * src/services/plugins/manifest.ts that apply to this app + the terms of docs/CONTRACTS.md §3.
  * To run Deplao's own validator instead: set DEPLAO_REPO (see scripts/pack.mjs).
  */
@@ -102,7 +102,7 @@ function checkFields(errors, where, schema, allowWidgets) {
 export function checkManifest(raw, { dir, contract = true } = {}) {
   const errors = [];
   const warnings = [];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { errors: ['deplao-plugin.json must be a JSON object'], warnings };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { errors: ['zagi-plugin.json must be a JSON object'], warnings };
 
   const short = typeof raw.id === 'string' ? raw.id.split('.').pop() : '';
   if (!str(raw.id, 100) || !PLUGIN_ID_RE.test(raw.id)) errors.push('id: must be lowercase reverse-DNS');
@@ -110,7 +110,7 @@ export function checkManifest(raw, { dir, contract = true } = {}) {
   if (!str(raw.name, 80)) errors.push('name: required, at most 80 characters');
   if (!str(raw.version, 50) || !SEMVER_RE.test(raw.version)) errors.push('version: must be semver');
   if (raw.apiVersion !== 1) errors.push('apiVersion: must be 1');
-  if (raw.minDeplaoVersion !== undefined && !SEMVER_RE.test(String(raw.minDeplaoVersion))) errors.push('minDeplaoVersion: must be semver');
+  if (raw.minZagiVersion !== undefined && !SEMVER_RE.test(String(raw.minZagiVersion))) errors.push('minZagiVersion: must be semver');
   if (raw.description !== undefined && (typeof raw.description !== 'string' || raw.description.length > 500)) errors.push('description: at most 500 characters');
   if (raw.author !== undefined && (typeof raw.author !== 'string' || raw.author.length > 100)) errors.push('author: at most 100 characters');
   if (raw.homepage !== undefined && !isHttps(raw.homepage)) errors.push('homepage: must be an https URL');
@@ -223,7 +223,7 @@ export function checkManifest(raw, { dir, contract = true } = {}) {
 }
 
 export function readManifestFile(dir) {
-  const file = path.join(dir, 'deplao-plugin.json');
+  const file = path.join(dir, 'zagi-plugin.json');
   const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   return JSON.parse(text);
 }

@@ -59,8 +59,8 @@ function patchOf(params) {
 
 /** /admin/settings as the account open in Zagi → { status, body }, or null when no account is open. */
 async function askFinTrack(ctx, method, body) {
-  state.requireDeployed(await state.getFinTrackConfig(ctx.deplao, ctx.settings));
-  const active = await state.getActive(ctx.deplao);
+  state.requireDeployed(await state.getFinTrackConfig(ctx.zagi, ctx.settings));
+  const active = await state.getActive(ctx.zagi);
   if (!active) return null;
   // The open account's own session (no automatic sign-in, no sign-out side effects on the Options page).
   return proxy.forward(ctx, { method, path: PATH, body }, { workspaceId: active.id, timeoutMs: C.TIMEOUTS.SETTINGS });

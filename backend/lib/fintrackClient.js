@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Client for FinTrack's integration API (docs/CONTRACTS.md §2.1–2.2) over deplao.http.fetch:
+ * Client for FinTrack's integration API (docs/CONTRACTS.md §2.1–2.2) over zagi.http.fetch:
  * health, workspaces, session (workspace owner session), createAccount, transcribe. Regular routes go through
  * lib/proxy.js.
  *
@@ -58,7 +58,7 @@ function cleanServerMessage(v) {
 
 /**
  * @param {object} opts
- * @param {(url: string, init: object) => Promise<{status:number,text?:string,base64?:string,truncated?:boolean}>} opts.fetch  deplao.http.fetch
+ * @param {(url: string, init: object) => Promise<{status:number,text?:string,base64?:string,truncated?:boolean}>} opts.fetch  zagi.http.fetch
  * @param {string} opts.baseUrl
  * @param {string} opts.secret
  * @param {string} [opts.workspaceId]

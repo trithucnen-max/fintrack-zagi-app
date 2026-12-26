@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Test fakes for ctx.deplao (the backend SDK) and the FinTrack v2 Worker (CONTRACTS §2). No network, no Deplao.
+ * Test fakes for ctx.zagi (the backend SDK) and the FinTrack v2 Worker (CONTRACTS §2). No network, no Deplao.
  */
 
 const crypto = require('crypto');
@@ -277,7 +277,7 @@ function createFakeFinTrack(opts = {}) {
   return { handle, state: st };
 }
 
-/** Fake ctx.deplao. aiAnswers: queue of aiChat answers (string | function(params) | Error). */
+/** Fake ctx.zagi. aiAnswers: queue of aiChat answers (string | function(params) | Error). */
 function createFakeDeplao(opts = {}) {
   const storage = new Map();
   const calls = [];
@@ -289,7 +289,7 @@ function createFakeDeplao(opts = {}) {
   /** Hosts that do not resolve yet, e.g. a Cloudflare custom domain whose DNS is not ready. */
   const unreachable = new Set(opts.unreachable || []);
 
-  const deplao = {
+  const zagi = {
     storage: {
       get: async (k) => (storage.has(k) ? clone(storage.get(k)) : null),
       set: async (k, v) => { storage.set(k, clone(v)); return { ok: true }; },
@@ -354,14 +354,14 @@ function createFakeDeplao(opts = {}) {
     },
     system: { info: async () => ({ appVersion: '26.11.0', apiVersion: 1, pluginId: 'io.github.trithucnen-max.fintrack', pluginVersion: '0.1.0', runtime: 'local' }) },
   };
-  if (opts.cloudflare) deplao.cloudflare = opts.cloudflare;
-  return { deplao, storage, calls, sent, fintrack, aiQueue, unreachable, messages };
+  if (opts.cloudflare) zagi.cloudflare = opts.cloudflare;
+  return { zagi, storage, calls, sent, fintrack, aiQueue, unreachable, messages };
 }
 
 /** FinTrack already deployed (URL + secret); no workspace linked yet (auto-linked when there is only one). */
-async function seedDeployed(deplao) {
-  await deplao.storage.set('integration.secret', SECRET);
-  await deplao.storage.set('deploy', { workerName: 'fintrack', url: BASE_URL, deployedAt: 1 });
+async function seedDeployed(zagi) {
+  await zagi.storage.set('integration.secret', SECRET);
+  await zagi.storage.set('deploy', { workerName: 'fintrack', url: BASE_URL, deployedAt: 1 });
 }
 
 /** Flat run.trigger, as the Deplao engine passes it to a node (trigger.message, Zalo). */

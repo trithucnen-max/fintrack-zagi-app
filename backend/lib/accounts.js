@@ -44,8 +44,8 @@ const OUTDATED = 'FinTrack đang chạy là bản cũ, chưa tạo được tài
 
 /** List for the account picker / account menu: the open account + remembered accounts. No tokens. */
 async function accounts(params, ctx) {
-  const { deplao } = ctx;
-  const [active, list, signedOut] = await Promise.all([state.getActive(deplao), state.listAccounts(deplao), state.isSignedOut(deplao)]);
+  const { zagi } = ctx;
+  const [active, list, signedOut] = await Promise.all([state.getActive(zagi), state.listAccounts(zagi), state.isSignedOut(zagi)]);
   return {
     active: active ? { workspaceId: active.id, email: active.email, name: active.name, remembered: list.some((a) => a.workspaceId === active.id) } : null,
     accounts: list.map((a) => ({ workspaceId: a.workspaceId, email: a.email, name: a.name, active: !!active && a.workspaceId === active.id })),
@@ -58,12 +58,12 @@ async function login(params, ctx) {
   const email = emailOf(params.email);
   const password = passwordOf(params.password);
   const remember = params.remember !== false;
-  const cfg = state.requireDeployed(await state.getFinTrackConfig(ctx.deplao, ctx.settings));
-  const res = await proxy.send(ctx.deplao, cfg, { method: 'POST', path: '/auth/login', body: { email, password }, timeoutMs: C.TIMEOUTS.LOGIN });
+  const cfg = state.requireDeployed(await state.getFinTrackConfig(ctx.zagi, ctx.settings));
+  const res = await proxy.send(ctx.zagi, cfg, { method: 'POST', path: '/auth/login', body: { email, password }, timeoutMs: C.TIMEOUTS.LOGIN });
   if (res.status !== 200) throw httpFailure(res, 'Không đăng nhập được FinTrack.');
   const account = proxy.accountOf(res.json && res.json.user);
   if (!account || !res.cookie || !res.cookie.token) throw new PluginError('FT_BAD_RESPONSE', 'FinTrack không trả phiên đăng nhập.');
-  await proxy.adoptAccount(ctx.deplao, account, res.cookie, { remember });
+  await proxy.adoptAccount(ctx.zagi, account, res.cookie, { remember });
   return { account };
 }
 
@@ -74,8 +74,8 @@ async function register(params, ctx) {
   const email = emailOf(params.email);
   const password = passwordOf(params.password);
   const remember = params.remember !== false;
-  const cfg = state.requireDeployed(await state.getFinTrackConfig(ctx.deplao, ctx.settings));
-  const client = createFinTrackClient({ fetch: ctx.deplao.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret });
+  const cfg = state.requireDeployed(await state.getFinTrackConfig(ctx.zagi, ctx.settings));
+  const client = createFinTrackClient({ fetch: ctx.zagi.http.fetch, baseUrl: cfg.baseUrl, secret: cfg.secret });
   let res;
   try {
     res = await client.createAccount({ email, displayName, password });
@@ -88,43 +88,43 @@ async function register(params, ctx) {
   const token = res && res.session && res.session.token;
   if (!account || typeof token !== 'string' || !token) throw new PluginError('FT_BAD_RESPONSE', 'FinTrack không trả tài khoản / phiên vừa tạo.');
   const expiresAt = Date.parse(res.session.expiresAt) || Date.now() + C.SESSION_DAYS_MS;
-  await proxy.adoptAccount(ctx.deplao, account, { token, expiresAt }, { remember });
+  await proxy.adoptAccount(ctx.zagi, account, { token, expiresAt }, { remember });
   return { account };
 }
 
 /** Switches to a remembered account (no password prompt). Fits in ~25 s (UI commands are cut off after 30 s). */
 async function switchAccount(params, ctx) {
-  const { deplao } = ctx;
+  const { zagi } = ctx;
   const workspaceId = workspaceIdOf(params.workspaceId);
-  const account = (await state.listAccounts(deplao)).find((a) => a.workspaceId === workspaceId);
+  const account = (await state.listAccounts(zagi)).find((a) => a.workspaceId === workspaceId);
   if (!account) throw new PluginError('NOT_FOUND', 'Tài khoản này chưa được ghi nhớ trên Zagi: đăng nhập bằng mật khẩu.');
-  const cfg = state.requireDeployed(await state.getFinTrackConfig(deplao, ctx.settings));
+  const cfg = state.requireDeployed(await state.getFinTrackConfig(zagi, ctx.settings));
   const deadline = createDeadline(C.COMMAND_BUDGET_MS);
   const left = (cap) => Math.max(3000, Math.min(cap, deadline.remaining() - 1000));
-  let session = await proxy.ensureSession(deplao, cfg, { workspaceId, timeout: left(C.TIMEOUTS.INTEGRATION / 2) });
+  let session = await proxy.ensureSession(zagi, cfg, { workspaceId, timeout: left(C.TIMEOUTS.INTEGRATION / 2) });
   // The saved session may have been revoked by FinTrack (password changed, account disabled…) → check it, then mint a
   // new session once.
-  const check = session.token ? await proxy.send(deplao, cfg, { method: 'GET', path: '/auth/session', token: session.token, timeoutMs: left(C.TIMEOUTS.SESSION_CHECK) }) : null;
+  const check = session.token ? await proxy.send(zagi, cfg, { method: 'GET', path: '/auth/session', token: session.token, timeoutMs: left(C.TIMEOUTS.SESSION_CHECK) }) : null;
   if (!check || check.status === 401 || !(check.json && check.json.user)) {
     const stale = session.token || '';
-    await state.clearSession(deplao, workspaceId, { token: stale });
-    session = await proxy.ensureSession(deplao, cfg, { workspaceId, staleToken: stale, timeout: left(C.TIMEOUTS.INTEGRATION) });
+    await state.clearSession(zagi, workspaceId, { token: stale });
+    session = await proxy.ensureSession(zagi, cfg, { workspaceId, staleToken: stale, timeout: left(C.TIMEOUTS.INTEGRATION) });
   }
   if (!session.token) throw new PluginError('FT_UNAUTHORIZED', 'Không mở được tài khoản này: đăng nhập bằng mật khẩu.');
-  await state.setActive(deplao, account);
-  await state.setSignedOut(deplao, false);
+  await state.setActive(zagi, account);
+  await state.setSignedOut(zagi, false);
   return { account: { workspaceId: account.workspaceId, email: account.email, name: account.name } };
 }
 
 /** Forgets an account (the password is needed next time). Forgetting the open account also signs out. */
 async function forgetAccount(params, ctx) {
-  const { deplao } = ctx;
+  const { zagi } = ctx;
   const workspaceId = workspaceIdOf(params.workspaceId);
   if (!workspaceId) throw new PluginError('VALIDATION_ERROR', 'Thiếu tài khoản.');
-  const active = await state.getActive(deplao);
+  const active = await state.getActive(zagi);
   if (active && active.id === workspaceId) await proxy.signOut(ctx);
-  await state.forgetAccount(deplao, workspaceId);
-  await state.clearSession(deplao, workspaceId);
+  await state.forgetAccount(zagi, workspaceId);
+  await state.clearSession(zagi, workspaceId);
   return {};
 }
 

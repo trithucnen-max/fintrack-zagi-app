@@ -1,6 +1,6 @@
 # Architecture
 
-A Deplao app with runtime `local`: the UI runs in an iframe at `deplao-plugin://io.github.babyvibe.fintrack/…`, and a
+A Deplao app with runtime `local`: the UI runs in an iframe at `zagi-plugin://io.github.babyvibe.fintrack/…`, and a
 Node backend runs in a separate process managed by Deplao. The boundaries between the three parts (Deplao · FinTrack ·
 this app) are fixed in [CONTRACTS.md](CONTRACTS.md): read it before changing the protocol, the permissions or the bundle
 format. Minimum Deplao version: 26.11.0 (custom domains need 26.10.4).
@@ -9,7 +9,7 @@ format. Minimum Deplao version: 26.11.0 (custom domains need 26.10.4).
 
 ```
 ┌─────────────────────────────── Deplao (user's machine) ────────────────────────────────┐
-│ iframe deplao-plugin://<id>                                                            │
+│ iframe zagi-plugin://<id>                                                            │
 │   ui/index.html ── status ──► ready? ── yes ──► vendor/fintrack/app/index.html         │
 │        │ no / #options                          (FinTrack UI, Deplao build)            │
 │        ▼                                                  │ api() →                    │

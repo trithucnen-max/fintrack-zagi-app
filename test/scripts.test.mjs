@@ -15,7 +15,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = readManifestFile(root);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-test('deplao-plugin.json is valid and matches the contract (permissions, nodes, outputs, pages)', () => {
+test('zagi-plugin.json is valid and matches the contract (permissions, nodes, outputs, pages)', () => {
   const { errors } = checkManifest(manifest, { dir: root, contract: true });
   assert.deepEqual(errors, []);
   assert.deepEqual([...manifest.permissions].sort(), [...CONTRACT_PERMISSIONS].sort());
@@ -27,7 +27,7 @@ test('deplao-plugin.json is valid and matches the contract (permissions, nodes, 
   assert.equal(t.type, 'fintrack.transcribe');
   assert.deepEqual(t.outputs.map((o) => o.name), ['text', 'durationSec', 'skipped']);
   assert.equal(node.configSchema.properties.account['x-widget'], 'account');
-  assert.match(manifest.minDeplaoVersion, /^\d+\.\d+\.\d+$/);
+  assert.match(manifest.minZagiVersion, /^\d+\.\d+\.\d+$/);
 });
 
 test('versions match: package.json, manifest, backend, CHANGELOG; README states the right minimum Deplao version', () => {
@@ -38,7 +38,7 @@ test('versions match: package.json, manifest, backend, CHANGELOG; README states 
   const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   assert.match(changelog, new RegExp(`^## \\[${manifest.version.replace(/\./g, '\\.')}\\] - \\d{4}-\\d{2}-\\d{2}$`, 'm'), 'CHANGELOG has an entry for this version');
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.ok(readme.includes(`Deplao ≥ ${manifest.minDeplaoVersion}`), 'README states the right minimum Deplao version');
+  assert.ok(readme.includes(`Deplao ≥ ${manifest.minZagiVersion}`), 'README states the right minimum Deplao version');
 });
 
 test('manifest-check catches common mistakes', () => {
@@ -78,7 +78,7 @@ test('manifest-check catches common mistakes', () => {
 
 test('zip: create and read back the same content, UTF-8, CRC check', () => {
   const files = [
-    { name: 'deplao-plugin.json', data: Buffer.from('{"a":1}') },
+    { name: 'zagi-plugin.json', data: Buffer.from('{"a":1}') },
     { name: 'ui/chữ-việt.txt', data: Buffer.from('Chi tiêu nhóm '.repeat(200)) },
     { name: 'vendor/fintrack/x.bin', data: Buffer.from([0, 1, 2, 3, 255]) },
   ];

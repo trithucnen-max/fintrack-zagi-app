@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * npm run validate: check deplao-plugin.json (+ that every .json file in the repo is valid JSON).
+ * npm run validate: check zagi-plugin.json (+ that every .json file in the repo is valid JSON).
  * Used in CI. Does not need the Deplao repo.
  */
 import fs from 'node:fs';
@@ -42,14 +42,14 @@ let manifest;
 try {
   manifest = readManifestFile(root);
 } catch (err) {
-  console.error(`✗ deplao-plugin.json: ${err.message}`);
+  console.error(`✗ zagi-plugin.json: ${err.message}`);
   process.exit(1);
 }
 const { errors, warnings } = checkManifest(manifest, { dir: root, contract: true });
 for (const w of warnings) console.warn(`! ${w}`);
 if (errors.length) {
   failed = true;
-  console.error('✗ deplao-plugin.json is invalid:');
+  console.error('✗ zagi-plugin.json is invalid:');
   for (const e of errors) console.error(`  - ${e}`);
 } else {
   console.log(`✓ ${manifest.name} ${manifest.version} (${manifest.id}): ${manifest.permissions.length} permissions, nodes ${manifest.contributes.workflowNodes.map((n) => n.type).join(', ')}`);

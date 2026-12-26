@@ -54,7 +54,7 @@
 
   /** Call the backend's commands[name]; always resolves to { ok, ... } (channel error → ok:false). */
   FT.call = function call(name, params) {
-    return deplao.backend.call(name, params || {}).then(function (res) {
+    return zagi.backend.call(name, params || {}).then(function (res) {
       if (res && typeof res === 'object' && 'ok' in res) return res;
       return { ok: false, error: { code: 'BAD_RESPONSE', message: 'Phần chạy nền trả dữ liệu lạ.' } };
     }, function (err) {
@@ -92,11 +92,11 @@
   };
 
   FT.toast = function toast(message, kind) {
-    try { return deplao.ui.toast(String(message).slice(0, 290), kind || 'info').catch(function () {}); } catch (e) { return null; }
+    try { return zagi.ui.toast(String(message).slice(0, 290), kind || 'info').catch(function () {}); } catch (e) { return null; }
   };
 
   FT.openExternal = function (url) {
-    try { deplao.ui.openExternal(url).catch(function (e) { FT.toast(e.message || 'Không mở được liên kết', 'error'); }); } catch (e) { /* ignore */ }
+    try { zagi.ui.openExternal(url).catch(function (e) { FT.toast(e.message || 'Không mở được liên kết', 'error'); }); } catch (e) { /* ignore */ }
   };
 
   /**

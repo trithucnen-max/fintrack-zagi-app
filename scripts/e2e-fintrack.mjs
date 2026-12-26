@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * End-to-end test against REAL FinTrack: the FinTrack API (D1 in workerd via Miniflare) runs on a localhost port;
- * the app backend (UI proxy, workflow nodes) calls it through a fake deplao.http.fetch; a fake Deplao AI assistant
+ * the app backend (UI proxy, workflow nodes) calls it through a fake zagi.http.fetch; a fake Deplao AI assistant
  * reads the Context in FinTrack's prompt and returns JSON. No Deplao, Cloudflare or network needed.
  *
  * Run (needs FinTrack's tsx + miniflare; the FinTrack repo next to this repo or pointed to by FINTRACK_DIR):
@@ -89,7 +89,7 @@ const server = http.createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-/** Fake deplao.http.fetch → real HTTP to FinTrack (keeps set-cookie as an array, like Node http). */
+/** Fake zagi.http.fetch → real HTTP to FinTrack (keeps set-cookie as an array, like Node http). */
 async function realFetch(url, init = {}) {
   const r = await fetch(url, { method: init.method || 'GET', headers: init.headers, body: init.body });
   const headers = {};
@@ -136,8 +136,8 @@ const env = createFakeDeplao({
 });
 // ph2 / ph3 / ph4: the ph1 photo sent again (a different message → not blocked as a duplicate).
 const samePhoto = (msgId) => (['ph2', 'ph3', 'ph4'].includes(msgId) ? 'ph1' : msgId);
-env.deplao.chat.getMessage = ((orig) => async (p) => orig({ ...p, msgId: samePhoto(p.msgId) }))(env.deplao.chat.getMessage);
-env.deplao.chat.downloadMessageMedia = ((orig) => async (p) => orig({ ...p, msgId: samePhoto(p.msgId) }))(env.deplao.chat.downloadMessageMedia);
+env.zagi.chat.getMessage = ((orig) => async (p) => orig({ ...p, msgId: samePhoto(p.msgId) }))(env.zagi.chat.getMessage);
+env.zagi.chat.downloadMessageMedia = ((orig) => async (p) => orig({ ...p, msgId: samePhoto(p.msgId) }))(env.zagi.chat.downloadMessageMedia);
 const ctx = { deplao: env.deplao, settings: { fintrackUrl: baseUrl, integrationSecret: SECRET } };
 const call = (method, p, body) => proxy.forward(ctx, { method, path: p, body });
 const record = backend.nodes['fintrack.record'];
@@ -167,8 +167,8 @@ await step('New FinTrack: no accounts → the UI shows the sign-up screen', asyn
 });
 
 const savedToken = async () => {
-  const active = await env.deplao.storage.get('workspace');
-  const map = (await env.deplao.storage.get('sessions')) || {};
+  const active = await env.zagi.storage.get('workspace');
+  const map = (await env.zagi.storage.get('sessions')) || {};
   return active && map[active.id] ? map[active.id].token : null;
 };
 
@@ -240,7 +240,7 @@ await step('Confirm the draft → a real transaction in FinTrack', async () => {
 });
 
 await step('Session lost / expired (remembered account) → a new session is requested with the secret, no sign-in needed', async () => {
-  await env.deplao.storage.delete('sessions');
+  await env.zagi.storage.delete('sessions');
   const before = integrationCalls().length;
   const s = await call('GET', '/auth/session');
   assert.equal(s.body.user.email, 'chu@example.com');
@@ -279,7 +279,7 @@ await step('Node fintrack.record, draft mode: waits for confirmation + replies �
   assert.ok(mine, JSON.stringify(list));
   assert.deepEqual([mine.source.group, mine.source.sender, mine.actions[0].action.amount], ['Chi tiêu', 'Lan', '25000']);
   assert.equal((await call('GET', '/dashboard')).body.assistantDrafts, list.length);
-  assert.equal(await env.deplao.storage.get('drafts'), null, 'the plugin keeps no drafts');
+  assert.equal(await env.zagi.storage.get('drafts'), null, 'the plugin keeps no drafts');
 });
 
 await step('Node fintrack.record, auto mode: records items with an amount in the message right away', async () => {

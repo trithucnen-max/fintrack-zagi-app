@@ -1,6 +1,6 @@
 'use strict';
 /**
- * deplao.cloudflare (CONTRACTS §1.1) + reading the bundled FinTrack package (vendor/fintrack/bundle.json, §1.2).
+ * zagi.cloudflare (CONTRACTS §1.1) + reading the bundled FinTrack package (vendor/fintrack/bundle.json, §1.2).
  * The Cloudflare token never reaches the plugin: every call goes through Zagi (main process).
  */
 
@@ -10,12 +10,12 @@ const { BUNDLE_DIR } = require('./constants');
 const { isPlainObject, safeJsonParse } = require('./util');
 
 /**
- * deplao.cloudflare if the running Zagi version supports it, otherwise null.
- * (The backend SDK returns a Proxy for unknown groups: deplao.cloudflare.d1 is then a function, not an object with
+ * zagi.cloudflare if the running Zagi version supports it, otherwise null.
+ * (The backend SDK returns a Proxy for unknown groups: zagi.cloudflare.d1 is then a function, not an object with
  * ensure.)
  */
-function getCloudflare(deplao) {
-  const cf = deplao && deplao.cloudflare;
+function getCloudflare(zagi) {
+  const cf = deplao && zagi.cloudflare;
   if (!cf) return null;
   const d1 = cf.d1;
   const workers = cf.workers;

@@ -188,7 +188,7 @@ class Page {
 }
 
 const text = (s) => `document.body && document.body.innerText.includes(${JSON.stringify(s)})`;
-const backendCall = (name, params) => `deplao.backend.call(${JSON.stringify(name)}, ${JSON.stringify(params || {})})`;
+const backendCall = (name, params) => `zagi.backend.call(${JSON.stringify(name)}, ${JSON.stringify(params || {})})`;
 
 const OPTIONS_READY = "document.querySelector('#sec-workspace .step__body').children.length > 0 && document.querySelector('#sec-cloud .step__badge').textContent === 'Đang chạy'";
 /** Reopen the Options page (each screenshot is self-contained, so `--only` can take any one alone). */
@@ -197,7 +197,7 @@ const openOptions = (p) => p.go(OPTIONS, OPTIONS_READY, 'Options page');
 const reopenOwner = (p) => p.eval(`(async () => {
   const list = await ${backendCall('accounts')};
   const owner = list.accounts.find((a) => a.email === 'chu@example.com');
-  return deplao.backend.call('switchAccount', { workspaceId: owner.workspaceId });
+  return zagi.backend.call('switchAccount', { workspaceId: owner.workspaceId });
 })()`);
 
 /** Area from the top of the page to the end of the "FinTrack trên Cloudflare" section. */
